@@ -52,6 +52,10 @@ async function main() {
   assert.equal(env.ANTHROPIC_BASE_URL, inherited.ANTHROPIC_BASE_URL);
   assert.equal(env.ANTHROPIC_API_KEY, 'test-key');
   assert.deepEqual(JSON.parse(env.CLAUDE_CODE_EXTRA_BODY), { max_tokens: 131072, thinking: { type: 'adaptive' }, output_config: { effort: 'max' } });
+  assert.deepEqual(
+    JSON.parse(buildMiniMaxEnvironment('MiniMax-M3', undefined, 'http://default.invalid', '10000', {}).CLAUDE_CODE_EXTRA_BODY),
+    { max_tokens: 131072, thinking: { type: 'disabled' } },
+  );
   for (const model of ['MiniMax-M2.7', 'custom-deployment']) {
     assert.equal(buildMiniMaxEnvironment(model, undefined, 'http://default.invalid', '10000', {}).CLAUDE_CODE_EXTRA_BODY, undefined);
   }
@@ -122,6 +126,7 @@ async function main() {
         assert.equal(body.service_tier, undefined);
         assert.notEqual(body.reasoning_split, false);
       }
+      if (model === 'MiniMax-M3') assert.deepEqual(body.thinking, { type: 'disabled' });
       console.log(`PASS real SDK wire ${JSON.stringify({ model: body.model, max_tokens: body.max_tokens, thinking: body.thinking, output_config: body.output_config })}`);
     }
   } finally { await new Promise(resolve => server.close(resolve)); }

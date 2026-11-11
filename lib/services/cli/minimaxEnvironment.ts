@@ -65,7 +65,9 @@ export function buildMiniMaxEnvironment(
       ...(normalized === 'MiniMax-M3.1-Flash' ? {
         thinking: { type: 'adaptive' },
         output_config: { effort: 'max', ...extra.output_config },
-      } : {}),
+      } : {
+        thinking: extra.thinking ?? { type: 'disabled' },
+      }),
     });
   }
   return env;
