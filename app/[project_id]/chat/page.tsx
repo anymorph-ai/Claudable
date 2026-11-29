@@ -41,6 +41,20 @@ const BRAND_SYMBOL_STYLE: CSSProperties = {
   WebkitMask: 'url(/Symbol_white.png) no-repeat center/contain',
 };
 
+// Keep user-typed preview routes on the preview server's origin
+const resolvePreviewRoute = (previewBase: string, route: string): string => {
+  try {
+    const url = new URL(previewBase.split('?')[0]);
+    const target = new URL(route.startsWith('/') ? route : '/' + route, url.origin);
+    url.pathname = target.pathname;
+    url.search = target.search;
+    url.hash = target.hash;
+    return url.href;
+  } catch {
+    return previewBase;
+  }
+};
+
 const PREVIEW_GLOW =
   'radial-gradient(60% 50% at 50% 100%, rgba(222, 115, 86, 0.16) 0%, rgba(222, 115, 86, 0.06) 45%, rgba(222, 115, 86, 0) 75%)';
 
@@ -888,11 +902,8 @@ const persistProjectPreferences = useCallback(
   // Navigate to specific route in iframe
   const navigateToRoute = (route: string) => {
     if (previewUrl && iframeRef.current) {
-      const baseUrl = previewUrl.split('?')[0]; // Remove any query params
-      // Ensure route starts with /
       const normalizedRoute = route.startsWith('/') ? route : `/${route}`;
-      const newUrl = `${baseUrl}${normalizedRoute}`;
-      iframeRef.current.src = newUrl;
+      iframeRef.current.src = resolvePreviewRoute(previewUrl, normalizedRoute);
       setCurrentRoute(normalizedRoute);
     }
   };
@@ -3005,7 +3016,7 @@ const persistProjectPreferences = useCallback(
                   />
                   {/* Open Preview in New Tab */}
                   <a
-                    href={`${previewUrl.split('?')[0]}${currentRoute.startsWith('/') ? currentRoute : `/${currentRoute}`}`}
+                    href={resolvePreviewRoute(previewUrl, currentRoute)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
