@@ -4,25 +4,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const vm = require('node:vm');
-const ts = require('typescript');
-
-const root = path.resolve(__dirname, '..');
-const cache = new Map();
-function load(relative) {
-  const filename = path.join(root, relative + '.ts');
-  if (cache.has(filename)) return cache.get(filename);
-  const exports = {};
-  cache.set(filename, exports);
-  const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  vm.runInThisContext('(function(require, exports) {' + source + '\n})', { filename })(
-    name => name.startsWith('@/') ? load(name.slice(2))
-      : name.startsWith('.') ? load(path.join(path.dirname(relative), name)) : require(name), exports,
-  );
-  return exports;
-}
+const { load } = require('./load-ts.cjs');
 
 // First Claude Code 2.1.x patch release that supports each model (Claude Code model configuration docs).
 const MIN_CLAUDE_CODE_PATCH = {

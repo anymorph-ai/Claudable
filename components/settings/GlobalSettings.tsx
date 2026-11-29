@@ -8,7 +8,10 @@ import { FaCog } from 'react-icons/fa';
 import { useGlobalSettings } from '@/contexts/GlobalSettingsContext';
 import { getModelDefinitionsForCli, normalizeModelId } from '@/lib/constants/cliModels';
 import { fetchCliStatusSnapshot, createCliStatusFallback } from '@/hooks/useCLI';
-import type { CLIStatus } from '@/types/cli';
+import { useAgentAuth } from '@/hooks/useAgentAuth';
+import type { CLIStatus, CLIType } from '@/types/cli';
+import AgentSignInRow from './AgentSignInRow';
+import OpenCodeProvidersModal from './OpenCodeProvidersModal';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
@@ -19,7 +22,7 @@ interface GlobalSettingsProps {
 }
 
 interface CLIOption {
-  id: string;
+  id: CLIType;
   name: string;
   icon: string;
   description: string;
@@ -124,12 +127,37 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
   const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [selectedCLI, setSelectedCLI] = useState<CLIOption | null>(null);
+  const [providersModalOpen, setProvidersModalOpen] = useState(false);
+  const {
+    statuses: authStatuses,
+    checking: checkingAuth,
+    signIns,
+    refreshStatuses: refreshAuthStatuses,
+    startSignIn,
+    cancelSignIn,
+    submitCode,
+  } = useAgentAuth(isOpen && activeTab === 'ai-agents');
 
   // Show toast function
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
+
+  // The CLI opens its sign-in page in the browser itself
+  const signInAgent = (agent: CLIType) => {
+    startSignIn(agent).catch((error) => showToast(error instanceof Error ? error.message : 'Sign-in failed', 'error'));
+  };
+
+  const cancelAgentSignIn = (agent: CLIType) => {
+    cancelSignIn(agent).catch((error) => showToast(error instanceof Error ? error.message : 'Cancel failed', 'error'));
+  };
+
+  // Claude Code's printed sign-in page ends with a code to paste back
+  const submitAgentSignInCode = (agent: CLIType, code: string) =>
+    submitCode(agent, code).catch((error) =>
+      showToast(error instanceof Error ? error.message : 'Could not send the code', 'error'),
+    );
 
   const loadAllTokens = useCallback(async () => {
     const providers = ['github', 'supabase', 'vercel'];
@@ -456,7 +484,10 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                     )}
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={checkCLIStatus}
+                        onClick={() => {
+                          checkCLIStatus();
+                          refreshAuthStatuses();
+                        }}
                         className="px-3 py-1.5 text-xs font-medium border border-gray-200/50 rounded-full bg-transparent hover:bg-gray-50 hover:border-gray-300/50 text-gray-700 transition-colors"
                       >
                         Refresh Status
@@ -532,6 +563,24 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                               ))}
                             </select>
 
+                            {cli.id === 'opencode' ? (
+                              <AgentSignInRow
+                                kind="providers"
+                                status={authStatuses.opencode}
+                                checking={checkingAuth}
+                                onSignIn={() => setProvidersModalOpen(true)}
+                              />
+                            ) : (
+                              <AgentSignInRow
+                                kind="account"
+                                status={authStatuses[cli.id]}
+                                signIn={signIns[cli.id]}
+                                checking={checkingAuth}
+                                onSignIn={() => signInAgent(cli.id)}
+                                onCancel={() => cancelAgentSignIn(cli.id)}
+                                onSubmitCode={(code) => submitAgentSignInCode(cli.id, code)}
+                              />
+                            )}
                           </div>
                         ) : (
                           <div onClick={(e) => e.stopPropagation()}>
@@ -701,6 +750,16 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
           provider={selectedProvider}
         />
       )}
+
+      <OpenCodeProvidersModal
+        isOpen={providersModalOpen}
+        onClose={() => setProvidersModalOpen(false)}
+        signIn={signIns.opencode}
+        onStartSignIn={(options) => startSignIn('opencode', options)}
+        onCancelSignIn={() => cancelSignIn('opencode')}
+        onSubmitCode={(code) => submitCode('opencode', code)}
+        onProvidersChanged={refreshAuthStatuses}
+      />
 
       {/* Toast notification */}
       {toast && (

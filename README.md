@@ -81,14 +81,16 @@ Claudable supports **4 AI coding agents** out of the box—switch agents or mode
 | **Gemini** | Gemini default *(default, uses your account's model)*, Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Hydrogen | Google's Antigravity CLI with Google account sign-in |
 | **OpenCode** | OpenCode default *(default, uses your OpenCode model)*, GLM-5.4, Qwen4 Max, MiniMax M3.1 Flash | Open-source agent for models from many providers |
 
+After you install an agent, sign in from Claudable: open **Settings → AI Agents** and click **Sign in** on the agent's card, or **Connect** on the OpenCode card. Claudable runs the agent's own sign-in and opens it in your browser. The terminal commands below still work.
+
 ### Claude Code (Recommended)
 **[Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup)** — Anthropic's agentic coding CLI supporting Claude Fable 5.2, Opus 5.5, Sonnet 5.5, and Haiku 5.5.
 - **Pricing**: Included with Claude Pro/Max/Team/Enterprise plans, or Anthropic API key
 - **Installation**:
   ```bash
   npm install -g @anthropic-ai/claude-code
-  claude  # then run /login
   ```
+- **Sign in**: Click **Sign in** on the Claude Code card. If the sign-in page ends with a code, paste it into the card. In a terminal, run `claude auth login`.
 
 ### Codex CLI
 **[Codex CLI](https://github.com/openai/codex)** — OpenAI's coding agent with GPT-6.2 Astra, GPT-6.2 Sol, and other GPT models.
@@ -96,8 +98,8 @@ Claudable supports **4 AI coding agents** out of the box—switch agents or mode
 - **Installation**:
   ```bash
   npm install -g @openai/codex
-  codex  # sign in with your ChatGPT account
   ```
+- **Sign in**: Click **Sign in** on the Codex CLI card to sign in with your ChatGPT account. In a terminal, run `codex login`.
 
 ### Gemini (Antigravity CLI)
 **[Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli)** — Google's coding agent CLI (`agy`), which replaces Gemini CLI for personal Google accounts. Claudable runs it in headless mode.
@@ -105,8 +107,8 @@ Claudable supports **4 AI coding agents** out of the box—switch agents or mode
 - **Installation**:
   ```bash
   curl -fsSL https://antigravity.google/cli/install.sh | bash
-  agy  # sign in with your Google account once
   ```
+- **Sign in**: Click **Sign in** on the Gemini card to sign in with your Google account. In a terminal, run `agy` once.
 
 ### OpenCode
 **[OpenCode](https://opencode.ai/docs/)** — Open-source coding agent that runs models from many providers, including GLM, Qwen, and MiniMax.
@@ -114,15 +116,15 @@ Claudable supports **4 AI coding agents** out of the box—switch agents or mode
 - **Installation**:
   ```bash
   curl -fsSL https://opencode.ai/v2/install | bash
-  opencode auth login  # connect a model provider
   ```
+- **Sign in**: Click **Connect** on the OpenCode card, then sign in to a model provider or add its API key. In a terminal, run `opencode auth login`.
 - **Models**: *OpenCode default* uses the model set in your OpenCode configuration. GLM-5.4 runs on the Z.AI Coding Plan provider, Qwen4 Max on the Alibaba provider, and MiniMax M3.1 Flash on the MiniMax provider, so connect the provider before you pick its model.
 
 ## Prerequisites
 
 - **Node.js 20+** (`npm >= 10`)
 - **Git**
-- At least one supported AI CLI agent installed and authenticated (Claude Code, Codex CLI, Antigravity CLI for Gemini, or OpenCode)
+- At least one supported AI CLI agent installed (Claude Code, Codex CLI, Antigravity CLI for Gemini, or OpenCode). You can sign in to it from **Settings → AI Agents**.
 
 ## Quick Start
 
@@ -200,7 +202,7 @@ npm run check-cli        # Verify installed Claude CLI environment
   ```bash
   npm run prisma:reset
   ```
-- **Upgrading from a version with Cursor, Qwen, GLM, or MiniMax**: Projects and the default agent saved with one of these agents switch to Claude Code. GLM, Qwen, and MiniMax models now run through OpenCode. API keys saved for GLM or MiniMax stay in `data/global-settings.json` but are no longer used, so connect those providers in OpenCode instead. If `npm run prisma:push` warns that it will drop the `active_cursor_session_id` column, run `npx prisma db push --accept-data-loss`; that column only stored Cursor session IDs.
+- **Upgrading from a version with Cursor, Qwen, GLM, or MiniMax**: Projects and the default agent saved with one of these agents switch to Claude Code. GLM, Qwen, and MiniMax models now run through OpenCode. API keys saved for GLM or MiniMax stay in `data/global-settings.json` but are no longer used, so connect those providers with **Connect** on the OpenCode card in **Settings → AI Agents** instead. If `npm run prisma:push` warns that it will drop the `active_cursor_session_id` column, run `npx prisma db push --accept-data-loss`; that column only stored Cursor session IDs.
 - **Port already in use**: Claudable automatically detects free ports on startup; check `.env` / `.env.local` for assigned ports.
 - **Disable Turbopack for a project preview**: Set `CLAUDABLE_DISABLE_TURBOPACK=1` in your environment if a custom Next.js plugin requires webpack dev mode.
 - **Claude Code permission issues (Windows / WSL)**: Do not run Claude Code as `root` or with `sudo`. Ensure directory ownership belongs to your user:
