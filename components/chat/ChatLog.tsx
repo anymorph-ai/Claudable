@@ -989,6 +989,9 @@ interface ChatLogProps {
   onSessionStatusChange?: (isRunning: boolean) => void;
   onProjectStatusUpdate?: (status: string, message?: string) => void;
   onSseFallbackActive?: (active: boolean) => void;
+  onPreviewError?: (message: string) => void;
+  onPreviewSuccess?: () => void;
+  onCheckpointEvent?: (status: string, metadata?: Record<string, unknown>) => void;
   startRequest?: (requestId: string) => void;
   completeRequest?: (requestId: string, isSuccessful: boolean, errorMessage?: string) => void;
   onAddUserMessage?: (handlers: {
@@ -997,7 +1000,7 @@ interface ChatLogProps {
   }) => void;
 }
 
-export default function ChatLog({ projectId, onSessionStatusChange, onProjectStatusUpdate, onSseFallbackActive, startRequest, completeRequest, onAddUserMessage }: ChatLogProps) {
+export default function ChatLog({ projectId, onSessionStatusChange, onProjectStatusUpdate, onSseFallbackActive, onPreviewError, onPreviewSuccess, onCheckpointEvent, startRequest, completeRequest, onAddUserMessage }: ChatLogProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
@@ -1380,9 +1383,8 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
       }
     }
 
-    if (!chatMessage.isOptimistic && chatMessage.role === 'user') {
-      setNeedsHistoryRefresh(true);
-    } else if (!chatMessage.isOptimistic && chatMessage.role === 'assistant' && chatMessage.isFinal) {
+    // Only refresh history when a finalized message arrived without a persistent server ID
+    if (!chatMessage.isOptimistic && !chatMessage.id && (chatMessage.role === 'user' || (chatMessage.role === 'assistant' && chatMessage.isFinal))) {
       setNeedsHistoryRefresh(true);
     }
   }, [
@@ -1401,6 +1403,18 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
 
       if (statusData?.status && statusData.message && status === 'project_status') {
         onProjectStatusUpdate?.(statusData.status, statusData.message);
+      }
+
+      if (resolvedStatus === 'preview_error') {
+        const errText =
+          typeof statusData?.message === 'string' && statusData.message.trim().length > 0
+            ? statusData.message.trim()
+            : 'Preview compilation or runtime error detected';
+        onPreviewError?.(errText);
+      } else if (resolvedStatus === 'preview_success') {
+        onPreviewSuccess?.();
+      } else if (resolvedStatus === 'checkpoint_created' || resolvedStatus === 'checkpoint_restored') {
+        onCheckpointEvent?.(resolvedStatus, statusData?.metadata);
       }
 
       if (resolvedStatus === 'completed') {
@@ -1427,7 +1441,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         completeRequest?.(requestKey, false, statusData?.message);
       }
     },
-    [onProjectStatusUpdate, onSessionStatusChange, startRequest, completeRequest]
+    [onProjectStatusUpdate, onSessionStatusChange, onPreviewError, onPreviewSuccess, onCheckpointEvent, startRequest, completeRequest]
   );
 
   const handleRealtimeError = useCallback((error: Error) => {
@@ -1881,8 +1895,8 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
       }
 
       try {
-        // Load more messages per request to reduce pagination needs
-        const response = await fetch(`${API_BASE}/api/chat/${projectId}/messages?limit=200&offset=0`);
+        // Load latest messages per request so long histories always display recent turns
+        const response = await fetch(`${API_BASE}/api/chat/${projectId}/messages?limit=200&offset=0&order=latest`);
         if (response.ok) {
           didSucceed = true;
           const payload = await response.json();
@@ -1957,7 +1971,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
 
     try {
       const currentOffset = messages.length;
-      const response = await fetch(`${API_BASE}/api/chat/${projectId}/messages?limit=100&offset=${currentOffset}`);
+      const response = await fetch(`${API_BASE}/api/chat/${projectId}/messages?limit=100&offset=${currentOffset}&order=latest`);
 
       if (response.ok) {
         const payload = await response.json();

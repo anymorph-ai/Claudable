@@ -19,6 +19,8 @@ import {
   markUserRequestAsCompleted,
   markUserRequestAsFailed,
 } from '@/lib/services/user-requests';
+import { activeRunRegistry } from './run-registry';
+import { createAutoCheckpoint } from '@/lib/services/checkpoints';
 
 type ToolAction = 'Edited' | 'Created' | 'Read' | 'Deleted' | 'Generated' | 'Searched' | 'Executed';
 
@@ -560,13 +562,19 @@ function resolveModelId(model?: string | null): string {
  * @param sessionId - Previous session ID (maintains conversation context)
  * @param requestId - (Optional) User request tracking ID
  */
+export interface ClaudeExecutionOptions {
+  thinkingMode?: boolean;
+  checkpointSummary?: string;
+}
+
 export async function executeClaude(
   projectId: string,
   projectPath: string,
   instruction: string,
   model: string = CLAUDE_DEFAULT_MODEL,
   sessionId?: string,
-  requestId?: string
+  requestId?: string,
+  executionOptions?: ClaudeExecutionOptions
 ): Promise<void> {
   console.log(`\n========================================`);
   console.log(`[ClaudeService] 🚀 Starting Claude Agent SDK`);
@@ -589,7 +597,17 @@ export async function executeClaude(
   const configuredEffort: Options['effort'] =
     rawEffort === 'low' || rawEffort === 'medium' || rawEffort === 'high' || rawEffort === 'max'
       ? rawEffort
+      : executionOptions?.thinkingMode
+      ? 'high'
       : undefined;
+
+  const abortController = new AbortController();
+  const runHandle = activeRunRegistry.register(
+    projectId,
+    'claude',
+    () => abortController.abort(),
+    requestId,
+  );
 
   let hasMarkedTerminalStatus = false;
   let emittedCompletedStatus = false;
@@ -729,6 +747,8 @@ export async function executeClaude(
       resume: sessionId, // Resume previous session
       permissionMode: 'bypassPermissions', // Auto-approve commands and edits
       allowDangerouslySkipPermissions: true,
+      includePartialMessages: true,
+      abortController,
       env: claudeEnv,
       ...(configuredEffort ? { effort: configuredEffort, thinking: { type: 'adaptive' } } : {}),
       systemPrompt: `You are an expert web developer building a Next.js application.
@@ -766,6 +786,7 @@ export async function executeClaude(
       content: string;
       hasSentUpdate: boolean;
       finalized: boolean;
+      lastPublishedAt: number;
     }
 
     const assistantStreamStates = new Map<string, AssistantStreamState>();
@@ -773,12 +794,13 @@ export async function executeClaude(
 
     // Handle streaming response
     for await (const message of response) {
-      console.log('[ClaudeService] Message type:', message.type);
+      if (runHandle.isAborted()) {
+        break;
+      }
 
       if (message.type === 'stream_event') {
         const event: any = (message as any).event ?? {};
         const sessionKey = (message.session_id ?? message.uuid ?? 'default').toString();
-        console.log('[ClaudeService] Stream event type:', event.type);
 
         let streamState = assistantStreamStates.get(sessionKey);
 
@@ -789,6 +811,7 @@ export async function executeClaude(
               content: '',
               hasSentUpdate: false,
               finalized: false,
+              lastPublishedAt: 0,
             };
             assistantStreamStates.set(sessionKey, newState);
             break;
@@ -834,6 +857,7 @@ export async function executeClaude(
                 content: '',
                 hasSentUpdate: false,
                 finalized: false,
+                lastPublishedAt: 0,
               };
               assistantStreamStates.set(sessionKey, streamState);
             }
@@ -874,18 +898,22 @@ export async function executeClaude(
 
             streamState.hasSentUpdate = true;
 
-            streamManager.publish(projectId, {
-              type: 'message',
-              data: createRealtimeMessage({
-                id: streamState.messageId,
-                projectId,
-                role: 'assistant',
-                content: streamState.content,
-                messageType: 'chat',
-                requestId,
-                isStreaming: true,
-              }),
-            });
+            const now = Date.now();
+            if (now - streamState.lastPublishedAt >= 35 || textChunk.includes('\n')) {
+              streamState.lastPublishedAt = now;
+              streamManager.publish(projectId, {
+                type: 'message',
+                data: createRealtimeMessage({
+                  id: streamState.messageId,
+                  projectId,
+                  role: 'assistant',
+                  content: streamState.content,
+                  messageType: 'chat',
+                  requestId,
+                  isStreaming: true,
+                }),
+              });
+            }
             break;
           }
           case 'message_stop': {
@@ -985,9 +1013,9 @@ export async function executeClaude(
         });
       } else if (message.type === 'assistant') {
         const sessionKey = (message.session_id ?? message.uuid ?? 'default').toString();
-        if (completedStreamSessions.has(sessionKey)) {
+        const skipStreamedText = completedStreamSessions.has(sessionKey);
+        if (skipStreamedText) {
           completedStreamSessions.delete(sessionKey);
-          continue;
         }
 
         // Assistant message
@@ -996,7 +1024,9 @@ export async function executeClaude(
 
         // Extract content
         if (typeof assistantMessage.content === 'string') {
-          content = assistantMessage.content;
+          if (!skipStreamedText) {
+            content = assistantMessage.content;
+          }
         } else if (Array.isArray(assistantMessage.content)) {
           const parts: string[] = [];
           for (const block of assistantMessage.content as unknown[]) {
@@ -1007,6 +1037,9 @@ export async function executeClaude(
             const safeBlock = block as any;
 
             if (safeBlock.type === 'text') {
+              if (skipStreamedText) {
+                continue;
+              }
               const text = typeof safeBlock.text === 'string' ? safeBlock.text : '';
               const trimmed = text.trim();
               if (!trimmed) {
@@ -1085,6 +1118,13 @@ export async function executeClaude(
       } else if (message.type === 'result') {
         // Final result
         console.log('[ClaudeService] Task completed:', message.subtype);
+        await createAutoCheckpoint({
+          projectId,
+          repoPath: absoluteProjectPath,
+          summary: executionOptions?.checkpointSummary || instruction,
+          cliSource: 'claude',
+          requestId,
+        });
 
         publishStatus('completed');
         emittedCompletedStatus = true;
@@ -1092,13 +1132,68 @@ export async function executeClaude(
       }
     }
 
+    if (runHandle.isAborted()) {
+      const stopMsg = await createMessage({
+        projectId,
+        role: 'system',
+        messageType: 'info',
+        content: 'Generation stopped by user.',
+        cliSource: 'claude',
+        requestId,
+      }).catch(() => null);
+      if (stopMsg) {
+        streamManager.publish(projectId, {
+          type: 'message',
+          data: serializeMessage(stopMsg, { requestId }),
+        });
+      }
+      await safeMarkCompleted();
+      if (!emittedCompletedStatus) {
+        publishStatus('completed', 'Generation stopped by user');
+        emittedCompletedStatus = true;
+      }
+      return;
+    }
+
     console.log('[ClaudeService] Streaming completed');
+    if (!emittedCompletedStatus) {
+      await createAutoCheckpoint({
+        projectId,
+        repoPath: absoluteProjectPath,
+        summary: executionOptions?.checkpointSummary || instruction,
+        cliSource: 'claude',
+        requestId,
+      });
+    }
     await safeMarkCompleted();
     if (!emittedCompletedStatus) {
       publishStatus('completed');
       emittedCompletedStatus = true;
     }
   } catch (error) {
+    if (runHandle.isAborted() || abortController.signal.aborted) {
+      const stopMsg = await createMessage({
+        projectId,
+        role: 'system',
+        messageType: 'info',
+        content: 'Generation stopped by user.',
+        cliSource: 'claude',
+        requestId,
+      }).catch(() => null);
+      if (stopMsg) {
+        streamManager.publish(projectId, {
+          type: 'message',
+          data: serializeMessage(stopMsg, { requestId }),
+        });
+      }
+      await safeMarkCompleted();
+      if (!emittedCompletedStatus) {
+        publishStatus('completed', 'Generation stopped by user');
+        emittedCompletedStatus = true;
+      }
+      return;
+    }
+
     console.error(`[ClaudeService] Failed to execute Claude:`, error);
 
     let errorMessage = 'Unknown error';
@@ -1152,6 +1247,8 @@ export async function executeClaude(
     });
 
     throw new Error(errorMessage);
+  } finally {
+    runHandle.unregister();
   }
 }
 
@@ -1169,7 +1266,8 @@ export async function initializeNextJsProject(
   projectPath: string,
   initialPrompt: string,
   model: string = CLAUDE_DEFAULT_MODEL,
-  requestId?: string
+  requestId?: string,
+  executionOptions?: ClaudeExecutionOptions
 ): Promise<void> {
   console.log(`[ClaudeService] Initializing Next.js project: ${projectId}`);
 
@@ -1182,7 +1280,10 @@ Use App Router, TypeScript, and Tailwind CSS.
 Set up the basic project structure and implement the requested features.
 `.trim();
 
-  await executeClaude(projectId, projectPath, fullPrompt, model, undefined, requestId);
+  await executeClaude(projectId, projectPath, fullPrompt, model, undefined, requestId, {
+    ...executionOptions,
+    checkpointSummary: executionOptions?.checkpointSummary || initialPrompt,
+  });
 }
 
 /**
@@ -1201,8 +1302,9 @@ export async function applyChanges(
   instruction: string,
   model: string = CLAUDE_DEFAULT_MODEL,
   sessionId?: string,
-  requestId?: string
+  requestId?: string,
+  executionOptions?: ClaudeExecutionOptions
 ): Promise<void> {
   console.log(`[ClaudeService] Applying changes to project: ${projectId}`);
-  await executeClaude(projectId, projectPath, instruction, model, sessionId, requestId);
+  await executeClaude(projectId, projectPath, instruction, model, sessionId, requestId, executionOptions);
 }

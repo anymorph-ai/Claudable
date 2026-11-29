@@ -6,6 +6,8 @@
 import type { RealtimeEvent } from '@/types';
 import { websocketManager } from '@/lib/server/websocket-manager';
 
+const TEXT_ENCODER = new TextEncoder();
+
 /**
  * SSE Stream Manager
  * Supports multiple client connections per project.
@@ -63,8 +65,7 @@ export class StreamManager {
       return;
     }
     const message = `data: ${JSON.stringify(event)}\n\n`;
-    const encoder = new TextEncoder();
-    const encodedMessage = encoder.encode(message);
+    const encodedMessage = TEXT_ENCODER.encode(message);
 
     const deadControllers: ReadableStreamDefaultController[] = [];
 

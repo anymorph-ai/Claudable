@@ -22,6 +22,8 @@ import {
   markUserRequestAsCompleted,
   markUserRequestAsFailed,
 } from '@/lib/services/user-requests';
+import { activeRunRegistry } from './run-registry';
+import { createAutoCheckpoint } from '@/lib/services/checkpoints';
 import {
   MINIMAX_DEFAULT_MODEL,
   getMiniMaxModelDisplayName,
@@ -358,6 +360,15 @@ async function executeMiniMax(
     await persistToolMessage(projectId, content, baseMetadata, requestId, options);
   };
 
+  const abortController = new AbortController();
+  const runHandle = activeRunRegistry.register(
+    projectId,
+    'minimax',
+    () => abortController.abort(),
+    requestId,
+  );
+  let streamedTurnText = false;
+
   try {
     publishStatus(projectId, 'running', requestId);
 
@@ -366,6 +377,7 @@ async function executeMiniMax(
       options: {
         ...buildMiniMaxQueryOptions(normalizedModel, repoPath, configuredApiKey),
         resume: sessionId,
+        abortController,
         stderr: (data: string) => {
           const line = String(data).trimEnd();
           if (line) {
@@ -378,6 +390,7 @@ async function executeMiniMax(
     });
 
     for await (const message of response) {
+      if (runHandle.isAborted()) break;
       if (message.type === 'stream_event') {
         const event: Record<string, unknown> = (message as any).event ?? {};
         const eventType = typeof event.type === 'string' ? event.type : '';
@@ -386,6 +399,7 @@ async function executeMiniMax(
           case 'message_start': {
             accumulator.content = '';
             accumulator.isStreaming = false;
+            streamedTurnText = false;
             break;
           }
           case 'content_block_start': {
@@ -458,6 +472,7 @@ async function executeMiniMax(
                 { isStreaming: false, isFinal: true, isOptimistic: false },
               );
               accumulator.content = '';
+              streamedTurnText = true;
             }
             break;
           }
@@ -513,6 +528,7 @@ async function executeMiniMax(
           const blockType = typeof blockRecord.type === 'string' ? blockRecord.type : '';
 
           if (blockType === 'text') {
+            if (streamedTurnText) continue;
             const text = typeof blockRecord.text === 'string' ? blockRecord.text : '';
             if (text) {
               accumulator.content += text;
@@ -630,11 +646,35 @@ async function executeMiniMax(
       accumulator.content = '';
     }
 
+    if (runHandle.isAborted()) {
+      publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
+      if (requestId) {
+        await markUserRequestAsCompleted(requestId);
+      }
+      return;
+    }
+
+    await createAutoCheckpoint({
+      projectId,
+      repoPath,
+      summary: instruction,
+      cliSource: 'minimax',
+      requestId,
+    });
+
     publishStatus(projectId, 'completed', requestId);
     if (requestId) {
       await markUserRequestAsCompleted(requestId);
     }
   } catch (error) {
+    if (runHandle.isAborted() || abortController.signal.aborted) {
+      publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
+      if (requestId) {
+        await markUserRequestAsCompleted(requestId);
+      }
+      return;
+    }
+
     const stderrTail = stderrBuffer.slice(-15).join('\n');
     let errorMessage =
       error instanceof Error
@@ -684,6 +724,8 @@ async function executeMiniMax(
     );
 
     throw error instanceof Error ? error : new Error(errorMessage);
+  } finally {
+    runHandle.unregister();
   }
 }
 

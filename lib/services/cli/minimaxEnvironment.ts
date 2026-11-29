@@ -23,6 +23,7 @@ export function buildMiniMaxQueryOptions(
     settingSources: ['user'],
     permissionMode: 'bypassPermissions',
     allowDangerouslySkipPermissions: true,
+    includePartialMessages: true,
   };
 }
 

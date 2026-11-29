@@ -273,8 +273,15 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       }
     }
 
-    const imageLines = processedImages.map((image, idx) => `Image #${idx + 1} path: ${image.path}`);
-    const finalInstruction = [instructionWithoutLegacyPaths, imageLines.join('\n')]
+    const imageLines = processedImages.map((image, idx) => {
+      const publicNote = image.publicUrl ? ` (also copied to public${image.publicUrl} for use in <img>)` : '';
+      return `Image #${idx + 1} path: ${image.path}${publicNote}`;
+    });
+    const imageHint =
+      processedImages.length > 0
+        ? 'Attached image file(s) are saved locally. Use the Read tool on the image path(s) below to inspect them visually.'
+        : '';
+    const finalInstruction = [instructionWithoutLegacyPaths, imageHint, imageLines.join('\n')]
       .filter((segment) => segment && segment.trim().length > 0)
       .join('\n\n')
       .trim();
@@ -285,6 +292,11 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         { status: 400 },
       );
     }
+
+    const thinkingMode =
+      body.thinkingMode === true ||
+      legacyBody['thinking_mode'] === true ||
+      legacyBody['thinking_mode'] === 'true';
 
     const cliPreferenceRaw =
       coerceString((body as Record<string, unknown>).cliPreference) ??
@@ -325,14 +337,6 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           }
         : undefined;
 
-    console.log('📸 Creating message with attachments:', {
-      projectId: project_id,
-      hasAttachments: processedImages.length > 0,
-      attachmentsCount: processedImages.length,
-      metadataKeys: metadata ? Object.keys(metadata) : [],
-      metadataString: JSON.stringify(metadata, null, 2)
-    });
-
     const userMessage = await createMessage({
       projectId: project_id,
       role: 'user',
@@ -344,58 +348,49 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       requestId: requestId,
     });
 
-    console.log('📸 Message created successfully:', {
-      messageId: userMessage.id,
-      hasMetadata: Boolean(metadata),
-      metadataType: metadata ? typeof metadata : 'undefined',
-      metadataKeys: metadata ? Object.keys(metadata) : [],
-      metadataString: metadata ? JSON.stringify(metadata, null, 2) : undefined,
-      metadataJsonLength: userMessage.metadataJson ? userMessage.metadataJson.length : 0,
-    });
-
-    if (requestId) {
-      try {
-        const storedInstruction =
-          rawInstruction && rawInstruction.trim().length > 0
-            ? rawInstruction.trim()
-            : instructionWithoutLegacyPaths || finalInstruction;
-
-        await upsertUserRequest({
-          id: requestId,
-          projectId: project_id,
-          instruction: storedInstruction || finalInstruction,
-          cliPreference,
-        });
-        await markUserRequestAsProcessing(requestId);
-      } catch (error) {
-        console.error('[API] Failed to record user request metadata:', error);
-      }
-    }
-
     streamManager.publish(project_id, {
       type: 'message',
       data: serializeMessage(userMessage, { requestId }),
     });
 
-    await updateProjectActivity(project_id);
-
     const projectPath = project.repoPath || path.join(PROJECTS_DIR_ABSOLUTE, project_id);
-
     const existingSelected = normalizeModelId(project.preferredCli ?? 'claude', project.selectedModel ?? undefined);
+    const needsPreferenceUpdate =
+      project.preferredCli !== cliPreference || existingSelected !== selectedModel;
 
-    if (
-      project.preferredCli !== cliPreference ||
-      existingSelected !== selectedModel
-    ) {
-      try {
-        await updateProject(project_id, {
-          preferredCli: cliPreference,
-          selectedModel,
-        });
-      } catch (error) {
-        console.error('[API] Failed to persist project CLI/model settings:', error);
-      }
-    }
+    const storedInstruction =
+      rawInstruction && rawInstruction.trim().length > 0
+        ? rawInstruction.trim()
+        : instructionWithoutLegacyPaths || finalInstruction;
+
+    await Promise.all([
+      requestId
+        ? (async () => {
+            try {
+              await upsertUserRequest({
+                id: requestId,
+                projectId: project_id,
+                instruction: storedInstruction || finalInstruction,
+                cliPreference,
+              });
+              await markUserRequestAsProcessing(requestId);
+            } catch (error) {
+              console.error('[API] Failed to record user request metadata:', error);
+            }
+          })()
+        : Promise.resolve(),
+      updateProjectActivity(project_id).catch((error) => {
+        console.warn('[API] Failed to update project activity:', error);
+      }),
+      needsPreferenceUpdate
+        ? updateProject(project_id, {
+            preferredCli: cliPreference,
+            selectedModel,
+          }).catch((error) => {
+            console.error('[API] Failed to persist project CLI/model settings:', error);
+          })
+        : Promise.resolve(),
+    ]);
 
     try {
       const status = previewManager.getStatus(project_id);
@@ -409,42 +404,42 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     }
 
     if (isInitialPrompt) {
-      const executor =
-        cliPreference === 'codex'
-          ? initializeCodexProject
-          : cliPreference === 'cursor'
-          ? initializeCursorProject
-          : cliPreference === 'qwen'
-          ? initializeQwenProject
-          : cliPreference === 'glm'
-          ? initializeGLMProject
-          : cliPreference === 'minimax'
-          ? initializeMiniMaxProject
-          : initializeClaudeProject;
+      if (cliPreference === 'claude') {
+        initializeClaudeProject(
+          project_id,
+          projectPath,
+          finalInstruction,
+          selectedModel,
+          requestId,
+          { thinkingMode, checkpointSummary: storedInstruction },
+        ).catch((error) => {
+          console.error('[API] Failed to initialize project:', error);
+        });
+      } else {
+        const executor =
+          cliPreference === 'codex'
+            ? initializeCodexProject
+            : cliPreference === 'cursor'
+            ? initializeCursorProject
+            : cliPreference === 'qwen'
+            ? initializeQwenProject
+            : cliPreference === 'glm'
+            ? initializeGLMProject
+            : cliPreference === 'minimax'
+            ? initializeMiniMaxProject
+            : initializeClaudeProject;
 
-      executor(
-        project_id,
-        projectPath,
-        finalInstruction,
-        selectedModel,
-        requestId,
-      ).catch((error) => {
-        console.error('[API] Failed to initialize project:', error);
-      });
+        executor(
+          project_id,
+          projectPath,
+          finalInstruction,
+          selectedModel,
+          requestId,
+        ).catch((error) => {
+          console.error('[API] Failed to initialize project:', error);
+        });
+      }
     } else {
-      const executor =
-        cliPreference === 'codex'
-          ? applyCodexChanges
-          : cliPreference === 'cursor'
-          ? applyCursorChanges
-          : cliPreference === 'qwen'
-          ? applyQwenChanges
-          : cliPreference === 'glm'
-          ? applyGLMChanges
-          : cliPreference === 'minimax'
-          ? applyMiniMaxChanges
-          : applyClaudeChanges;
-
       const sessionId =
         cliPreference === 'claude'
           ? project.activeClaudeSessionId || undefined
@@ -452,16 +447,43 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           ? project.activeCursorSessionId || undefined
           : undefined;
 
-      executor(
-        project_id,
-        projectPath,
-        finalInstruction,
-        selectedModel,
-        sessionId,
-        requestId,
-      ).catch((error) => {
-        console.error('[API] Failed to execute AI:', error);
-      });
+      if (cliPreference === 'claude') {
+        applyClaudeChanges(
+          project_id,
+          projectPath,
+          finalInstruction,
+          selectedModel,
+          sessionId,
+          requestId,
+          { thinkingMode, checkpointSummary: storedInstruction },
+        ).catch((error) => {
+          console.error('[API] Failed to execute AI:', error);
+        });
+      } else {
+        const executor =
+          cliPreference === 'codex'
+            ? applyCodexChanges
+            : cliPreference === 'cursor'
+            ? applyCursorChanges
+            : cliPreference === 'qwen'
+            ? applyQwenChanges
+            : cliPreference === 'glm'
+            ? applyGLMChanges
+            : cliPreference === 'minimax'
+            ? applyMiniMaxChanges
+            : applyClaudeChanges;
+
+        executor(
+          project_id,
+          projectPath,
+          finalInstruction,
+          selectedModel,
+          sessionId,
+          requestId,
+        ).catch((error) => {
+          console.error('[API] Failed to execute AI:', error);
+        });
+      }
     }
 
     return NextResponse.json({

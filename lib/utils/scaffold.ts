@@ -1,5 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
+import { ensurePreviewInspectorScript } from '@/lib/utils/preview-inspector';
 
 async function writeFileIfMissing(filePath: string, contents: string) {
   try {
@@ -105,7 +106,12 @@ import './globals.css';
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        {process.env.NODE_ENV !== 'production' ? (
+          <script src="/__claudable_inspector.js" defer />
+        ) : null}
+      </body>
     </html>
   );
 }
@@ -346,4 +352,6 @@ function resolvePort(preferredPort) {
 })();
 `
   );
+
+  await ensurePreviewInspectorScript(projectPath);
 }

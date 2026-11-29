@@ -60,7 +60,8 @@ async function resolveSafePath(base: string, target: string): Promise<string> {
     throw new FileBrowserError('Path traversal not allowed', 400);
   }
 
-  // If the target exists, verify its realpath also stays within realBase
+  // If the target exists, verify its realpath also stays within realBase.
+  // If it does not exist yet (e.g. create/rename target), verify the nearest existing ancestor stays within realBase.
   try {
     const realTarget = await fs.realpath(resolvedTarget);
     if (realTarget !== realBase && !realTarget.startsWith(realBase + path.sep)) {
@@ -70,7 +71,21 @@ async function resolveSafePath(base: string, target: string): Promise<string> {
     if (error instanceof FileBrowserError) {
       throw error;
     }
-    // Missing target will be handled by caller with 404
+    let ancestor = path.dirname(resolvedTarget);
+    while (ancestor && ancestor !== normalizedBase && ancestor.startsWith(normalizedBase + path.sep)) {
+      try {
+        const realAncestor = await fs.realpath(ancestor);
+        if (realAncestor !== realBase && !realAncestor.startsWith(realBase + path.sep)) {
+          throw new FileBrowserError('Path traversal not allowed', 400);
+        }
+        break;
+      } catch (ancestorError) {
+        if (ancestorError instanceof FileBrowserError) {
+          throw ancestorError;
+        }
+        ancestor = path.dirname(ancestor);
+      }
+    }
   }
 
   return resolvedTarget;
@@ -275,4 +290,265 @@ export async function writeProjectFileContent(
   } catch (error) {
     throw new FileBrowserError('Failed to write file', 500);
   }
+}
+
+export async function listProjectDirectoryTree(
+  projectId: string,
+  dir = '.',
+  maxDepth = 2
+): Promise<{
+  entries: ProjectFileEntry[];
+  folders: Record<string, ProjectFileEntry[]>;
+}> {
+  const depth = Math.min(Math.max(maxDepth, 1), 4);
+  const rootEntries = await listProjectDirectory(projectId, dir);
+  const folders: Record<string, ProjectFileEntry[]> = {};
+
+  async function expandLevel(entries: ProjectFileEntry[], currentDepth: number): Promise<void> {
+    if (currentDepth >= depth) return;
+    const dirs = entries.filter((entry) => entry.type === 'directory');
+    await Promise.all(
+      dirs.map(async (entry) => {
+        try {
+          const children = await listProjectDirectory(projectId, entry.path);
+          folders[entry.path] = children;
+          if (currentDepth + 1 < depth) {
+            await expandLevel(children, currentDepth + 1);
+          }
+        } catch {
+          folders[entry.path] = [];
+        }
+      }),
+    );
+  }
+
+  await expandLevel(rootEntries, 1);
+  return { entries: rootEntries, folders };
+}
+
+function assertValidEntryPath(normalizedPath: string): void {
+  if (!normalizedPath || normalizedPath === '.' || normalizedPath.includes('\0')) {
+    throw new FileBrowserError('Invalid path', 400);
+  }
+  const segments = normalizedPath.split('/');
+  for (const seg of segments) {
+    if (!seg || seg === '.' || seg === '..' || seg === '.git') {
+      throw new FileBrowserError('Invalid path segment', 400);
+    }
+  }
+}
+
+export async function createProjectFile(
+  projectId: string,
+  filePath: string,
+  content = ''
+): Promise<{ path: string }> {
+  const project = await getProjectById(projectId);
+  if (!project) {
+    throw new FileBrowserError('Project not found', 404);
+  }
+
+  if (typeof content !== 'string' || content.length > MAX_WRITE_BYTES) {
+    throw new FileBrowserError('Invalid or oversized file content', 400);
+  }
+
+  const repoRoot = resolveRepoRoot(project);
+  const normalizedPath = normalizeRelativePath(filePath);
+  assertValidEntryPath(normalizedPath);
+  const absolutePath = await resolveSafePath(repoRoot, normalizedPath);
+
+  try {
+    await fs.access(absolutePath);
+    throw new FileBrowserError('File already exists', 409);
+  } catch (error) {
+    if (error instanceof FileBrowserError) {
+      throw error;
+    }
+  }
+
+  await fs.mkdir(path.dirname(absolutePath), { recursive: true });
+  // Re-verify realpath after parent directories are created
+  await resolveSafePath(repoRoot, normalizedPath);
+  await fs.writeFile(absolutePath, content, 'utf-8');
+  return { path: normalizedPath };
+}
+
+export async function createProjectDirectory(
+  projectId: string,
+  dirPath: string
+): Promise<{ path: string }> {
+  const project = await getProjectById(projectId);
+  if (!project) {
+    throw new FileBrowserError('Project not found', 404);
+  }
+
+  const repoRoot = resolveRepoRoot(project);
+  const normalizedPath = normalizeRelativePath(dirPath);
+  assertValidEntryPath(normalizedPath);
+  const absolutePath = await resolveSafePath(repoRoot, normalizedPath);
+
+  await fs.mkdir(absolutePath, { recursive: true });
+  return { path: normalizedPath };
+}
+
+export async function renameProjectEntry(
+  projectId: string,
+  oldPath: string,
+  newPath: string
+): Promise<{ oldPath: string; newPath: string }> {
+  const project = await getProjectById(projectId);
+  if (!project) {
+    throw new FileBrowserError('Project not found', 404);
+  }
+
+  const repoRoot = resolveRepoRoot(project);
+  const normalizedOld = normalizeRelativePath(oldPath);
+  const normalizedNew = normalizeRelativePath(newPath);
+  assertValidEntryPath(normalizedOld);
+  assertValidEntryPath(normalizedNew);
+
+  const absOld = await resolveSafePath(repoRoot, normalizedOld);
+  const absNew = await resolveSafePath(repoRoot, normalizedNew);
+
+  try {
+    await fs.stat(absOld);
+  } catch {
+    throw new FileBrowserError('Source path not found', 404);
+  }
+
+  try {
+    await fs.access(absNew);
+    throw new FileBrowserError('Target path already exists', 409);
+  } catch (error) {
+    if (error instanceof FileBrowserError) {
+      throw error;
+    }
+  }
+
+  await fs.mkdir(path.dirname(absNew), { recursive: true });
+  await fs.rename(absOld, absNew);
+  return { oldPath: normalizedOld, newPath: normalizedNew };
+}
+
+export async function deleteProjectEntry(
+  projectId: string,
+  entryPath: string
+): Promise<{ path: string }> {
+  const project = await getProjectById(projectId);
+  if (!project) {
+    throw new FileBrowserError('Project not found', 404);
+  }
+
+  const repoRoot = resolveRepoRoot(project);
+  const normalizedPath = normalizeRelativePath(entryPath);
+  assertValidEntryPath(normalizedPath);
+  const absolutePath = await resolveSafePath(repoRoot, normalizedPath);
+
+  try {
+    await fs.lstat(absolutePath);
+  } catch {
+    throw new FileBrowserError('Path not found', 404);
+  }
+
+  await fs.rm(absolutePath, { recursive: true, force: false });
+  return { path: normalizedPath };
+}
+
+export interface FileSearchMatch {
+  path: string;
+  matchType: 'path' | 'content';
+  lineNumber?: number;
+  preview?: string;
+}
+
+const BINARY_EXTENSIONS = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.pdf', '.zip',
+  '.gz', '.tar', '.woff', '.woff2', '.ttf', '.eot', '.mp4', '.mp3', '.mov',
+]);
+
+export async function searchProjectFiles(
+  projectId: string,
+  rawQuery: string,
+  maxResults = 50
+): Promise<FileSearchMatch[]> {
+  const project = await getProjectById(projectId);
+  if (!project) {
+    throw new FileBrowserError('Project not found', 404);
+  }
+
+  const query = rawQuery.trim();
+  if (!query) {
+    return [];
+  }
+
+  const needle = query.toLowerCase();
+  const limit = Math.min(Math.max(maxResults, 1), 100);
+  const repoRoot = resolveRepoRoot(project);
+  const realRoot = await fs.realpath(repoRoot);
+  const matches: FileSearchMatch[] = [];
+
+  async function walk(currentDir: string, relPrefix: string): Promise<void> {
+    if (matches.length >= limit) return;
+    let entries;
+    try {
+      entries = await fs.readdir(currentDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+
+    for (const entry of entries) {
+      if (matches.length >= limit) return;
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) {
+        if (EXCLUDED_DIRECTORIES.has(entry.name)) continue;
+        const nextRel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+        await walk(path.join(currentDir, entry.name), nextRel);
+        continue;
+      }
+
+      if (!entry.isFile() || EXCLUDED_FILES.has(entry.name)) continue;
+      const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      const absPath = path.join(currentDir, entry.name);
+
+      try {
+        const realFile = await fs.realpath(absPath);
+        if (!realFile.startsWith(realRoot + path.sep)) continue;
+      } catch {
+        continue;
+      }
+
+      if (relPath.toLowerCase().includes(needle)) {
+        matches.push({ path: relPath, matchType: 'path' });
+        if (matches.length >= limit) return;
+      }
+
+      const ext = path.extname(entry.name).toLowerCase();
+      if (BINARY_EXTENSIONS.has(ext)) continue;
+
+      try {
+        const stat = await fs.stat(absPath);
+        if (stat.size > 200_000) continue;
+        const content = await fs.readFile(absPath, 'utf-8');
+        if (content.includes('\0')) continue;
+
+        const lines = content.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i += 1) {
+          if (lines[i].toLowerCase().includes(needle)) {
+            matches.push({
+              path: relPath,
+              matchType: 'content',
+              lineNumber: i + 1,
+              preview: lines[i].trim().slice(0, 140),
+            });
+            break; // one content preview per file keeps results scannable
+          }
+        }
+      } catch {
+        // skip unreadable files
+      }
+    }
+  }
+
+  await walk(realRoot, '');
+  return matches;
 }

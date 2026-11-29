@@ -1,15 +1,16 @@
 "use client";
-import { useEffect, useState, useRef, useCallback, useMemo, type ChangeEvent, type KeyboardEvent, type UIEvent } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo, useDeferredValue, type ChangeEvent, type KeyboardEvent, type UIEvent } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { MotionDiv, MotionH3, MotionP, MotionButton } from '@/lib/motion';
 import { useRouter, useSearchParams, useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { FaCode, FaDesktop, FaMobileAlt, FaPlay, FaStop, FaSync, FaCog, FaRocket, FaFolder, FaFolderOpen, FaFile, FaFileCode, FaCss3Alt, FaHtml5, FaJs, FaReact, FaPython, FaDocker, FaGitAlt, FaMarkdown, FaDatabase, FaPhp, FaJava, FaRust, FaVuejs, FaLock, FaHome, FaChevronUp, FaChevronRight, FaChevronDown, FaArrowLeft, FaArrowRight, FaRedo } from 'react-icons/fa';
+import { Tablet, History, Terminal, Download, ExternalLink, MousePointer, FilePlus, FolderPlus, Trash2, Search, Wrench } from 'lucide-react';
 import { SiTypescript, SiGo, SiRuby, SiSvelte, SiJson, SiYaml, SiCplusplus } from 'react-icons/si';
 import { VscJson } from 'react-icons/vsc';
 import ChatLog from '@/components/chat/ChatLog';
 import { ProjectSettings } from '@/components/settings/ProjectSettings';
-import ChatInput from '@/components/chat/ChatInput';
+import ChatInput, { type SelectedPreviewElement } from '@/components/chat/ChatInput';
 import { ChatErrorBoundary } from '@/components/ErrorBoundary';
 import { useUserRequests } from '@/hooks/useUserRequests';
 import { useGlobalSettings } from '@/contexts/GlobalSettingsContext';
@@ -83,12 +84,13 @@ interface TreeViewProps {
   onToggleFolder: (path: string) => void;
   onSelectFile: (path: string) => void;
   onLoadFolder: (path: string) => Promise<void>;
+  onDeleteEntry?: (path: string, type: 'file' | 'dir') => void;
   level: number;
   parentPath?: string;
   getFileIcon: (entry: Entry) => React.ReactElement;
 }
 
-function TreeView({ entries, selectedFile, expandedFolders, folderContents, onToggleFolder, onSelectFile, onLoadFolder, level, parentPath = '', getFileIcon }: TreeViewProps) {
+function TreeView({ entries, selectedFile, expandedFolders, folderContents, onToggleFolder, onSelectFile, onLoadFolder, onDeleteEntry, level, parentPath = '', getFileIcon }: TreeViewProps) {
   // Ensure entries is an array
   if (!entries || !Array.isArray(entries)) {
     return null;
@@ -162,11 +164,25 @@ function TreeView({ entries, selectedFile, expandedFolders, folderContents, onTo
               </span>
               
               {/* File/Folder name */}
-              <span className={`text-[13px] leading-[22px] ${
+              <span className={`truncate text-[13px] leading-[22px] ${
                 selectedFile === fullPath ? 'text-blue-700 ' : 'text-gray-700 '
               }`} style={{ fontFamily: "'Segoe UI', Tahoma, sans-serif" }}>
-                {level === 0 ? (entry.path.split('/').pop() || entry.path) : (entry.path.split('/').pop() || entry.path)}
+                {entry.path.split('/').pop() || entry.path}
               </span>
+
+              {onDeleteEntry && (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDeleteEntry(fullPath, entry.type);
+                  }}
+                  className="ml-auto opacity-0 group-hover:opacity-100 p-0.5 text-gray-400 hover:text-red-500 transition-opacity"
+                  title={`Delete ${entry.type === 'dir' ? 'folder' : 'file'}`}
+                >
+                  <Trash2 size={11} />
+                </button>
+              )}
             </div>
             
             {/* Render children if expanded */}
@@ -179,6 +195,7 @@ function TreeView({ entries, selectedFile, expandedFolders, folderContents, onTo
                 onToggleFolder={onToggleFolder}
                 onSelectFile={onSelectFile}
                 onLoadFolder={onLoadFolder}
+                onDeleteEntry={onDeleteEntry}
                 level={level + 1}
                 parentPath={fullPath}
                 getFileIcon={getFileIcon}
@@ -202,7 +219,8 @@ export default function ChatPage() {
     hasActiveRequests,
     createRequest,
     startRequest,
-    completeRequest
+    completeRequest,
+    clearActiveRequests
   } = useUserRequests({ projectId });
   
   const [projectName, setProjectName] = useState<string>('');
@@ -243,8 +261,33 @@ export default function ChatPage() {
   const [isRunning, setIsRunning] = useState(false);
   const [isSseFallbackActive, setIsSseFallbackActive] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
-  const [deviceMode, setDeviceMode] = useState<'desktop'|'mobile'>('desktop');
+  const [deviceMode, setDeviceMode] = useState<'desktop'|'tablet'|'mobile'>('desktop');
   const [showGlobalSettings, setShowGlobalSettings] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [showPreviewLogs, setShowPreviewLogs] = useState(false);
+  const [previewLogs, setPreviewLogs] = useState<string[]>([]);
+  const [isLoadingPreviewLogs, setIsLoadingPreviewLogs] = useState(false);
+  const [isInspectorActive, setIsInspectorActive] = useState(false);
+  const [selectedElement, setSelectedElement] = useState<SelectedPreviewElement | null>(null);
+  const [showHistoryPanel, setShowHistoryPanel] = useState(false);
+  const [checkpoints, setCheckpoints] = useState<
+    Array<{
+      sha: string;
+      shortSha: string;
+      message: string;
+      authorName: string;
+      committedAt: string;
+      filesChanged: string[];
+    }>
+  >([]);
+  const [historyHeadSha, setHistoryHeadSha] = useState<string | null>(null);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [restoringSha, setRestoringSha] = useState<string | null>(null);
+  const [fileSearchQuery, setFileSearchQuery] = useState('');
+  const [fileSearchMatches, setFileSearchMatches] = useState<
+    Array<{ path: string; matchType: 'path' | 'content'; lineNumber?: number; preview?: string }>
+  >([]);
+  const [isSearchingFiles, setIsSearchingFiles] = useState(false);
   const [uploadedImages, setUploadedImages] = useState<{name: string; url: string; base64?: string; path?: string}[]>([]);
   const [isInitializing, setIsInitializing] = useState(true);
   // Initialize states with default values, will be loaded from localStorage in useEffect
@@ -341,6 +384,7 @@ export default function ChatPage() {
         conversationId: conversationId || undefined,
         requestId,
         selectedModel,
+        thinkingMode,
       };
 
       const r = await fetch(`${API_BASE}/api/chat/${projectId}/act`, {
@@ -392,7 +436,7 @@ export default function ChatPage() {
     } finally {
       setIsRunning(false);
     }
-  }, [initialPromptSent, preferredCli, conversationId, projectId, selectedModel, createRequest]);
+  }, [initialPromptSent, preferredCli, conversationId, projectId, selectedModel, thinkingMode, createRequest]);
 
   // Guarded trigger that can be called from multiple places safely
   const triggerInitialPromptIfNeeded = useCallback(() => {
@@ -423,17 +467,41 @@ export default function ChatPage() {
     }, 300);
   }, [searchParams, sendInitialPrompt, preferredCli]);
 
-const loadCliStatuses = useCallback(() => {
-  const snapshot: Record<string, CliStatusSnapshot> = {};
+const loadCliStatuses = useCallback(async () => {
+  const optimistic: Record<string, CliStatusSnapshot> = {};
   ACTIVE_CLI_IDS.forEach(id => {
     const models = ACTIVE_CLI_MODEL_OPTIONS[id]?.map(model => model.id) ?? [];
-    snapshot[id] = {
+    optimistic[id] = {
       available: true,
       configured: true,
       models,
     };
   });
-  setCliStatuses(snapshot);
+  setCliStatuses(prev => (Object.keys(prev).length === 0 ? optimistic : prev));
+
+  try {
+    const response = await fetch(`${API_BASE}/api/settings/cli-status`, { cache: 'no-store' });
+    if (!response.ok) return;
+    const raw = await response.json();
+    const resolved: Record<string, CliStatusSnapshot> = {};
+    ACTIVE_CLI_IDS.forEach(id => {
+      const entry = raw?.[id];
+      const models = ACTIVE_CLI_MODEL_OPTIONS[id]?.map(model => model.id) ?? [];
+      if (entry && typeof entry === 'object') {
+        const installed = Boolean(entry.installed ?? entry.available ?? true);
+        resolved[id] = {
+          available: installed,
+          configured: Boolean(entry.configured ?? installed),
+          models,
+        };
+      } else {
+        resolved[id] = { available: true, configured: true, models };
+      }
+    });
+    setCliStatuses(resolved);
+  } catch {
+    // Keep optimistic snapshot if cli-status probe fails
+  }
 }, []);
 
 const persistProjectPreferences = useCallback(
@@ -770,34 +838,35 @@ const persistProjectPreferences = useCallback(
   }, [projectId, startDeploymentPolling]);
 
   const start = useCallback(async () => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
     try {
       setIsStartingPreview(true);
       setPreviewInitializationMessage('Starting development server...');
-      
-      // Simulate progress updates
-      setTimeout(() => setPreviewInitializationMessage('Installing dependencies...'), 1000);
-      setTimeout(() => setPreviewInitializationMessage('Building your application...'), 2500);
-      
+
+      timers.push(setTimeout(() => setPreviewInitializationMessage('Installing dependencies...'), 1200));
+      timers.push(setTimeout(() => setPreviewInitializationMessage('Building your application...'), 3000));
+
       const r = await fetch(`${API_BASE}/api/projects/${projectId}/preview/start`, { method: 'POST' });
+      timers.forEach(clearTimeout);
       if (!r.ok) {
         console.error('Failed to start preview:', r.statusText);
         setPreviewInitializationMessage('Failed to start preview');
-        setTimeout(() => setIsStartingPreview(false), 2000);
+        setTimeout(() => setIsStartingPreview(false), 1200);
         return;
       }
       const payload = await r.json();
       const data = payload?.data ?? payload ?? {};
 
       setPreviewInitializationMessage('Preview ready!');
-      setTimeout(() => {
-        setPreviewUrl(typeof data.url === 'string' ? data.url : null);
-        setIsStartingPreview(false);
-        setCurrentRoute('/'); // Reset to root route when starting
-      }, 1000);
+      setPreviewUrl(typeof data.url === 'string' ? data.url : null);
+      setPreviewError(typeof data.lastError === 'string' && data.lastError ? data.lastError : null);
+      setIsStartingPreview(false);
+      setCurrentRoute('/'); // Reset to root route when starting
     } catch (error) {
+      timers.forEach(clearTimeout);
       console.error('Error starting preview:', error);
       setPreviewInitializationMessage('An error occurred');
-      setTimeout(() => setIsStartingPreview(false), 2000);
+      setTimeout(() => setIsStartingPreview(false), 1200);
     }
   }, [projectId]);
 
@@ -855,34 +924,40 @@ const persistProjectPreferences = useCallback(
 
   const loadTree = useCallback(async (dir = '.') => {
     try {
-      const r = await fetch(`${API_BASE}/api/repo/${projectId}/tree?dir=${encodeURIComponent(dir)}`);
+      const r = await fetch(`${API_BASE}/api/repo/${projectId}/tree?dir=${encodeURIComponent(dir)}&depth=2`);
       const data = await r.json();
-      
-      // Ensure data is an array
-      if (Array.isArray(data)) {
+
+      if (data && !Array.isArray(data) && Array.isArray(data.entries)) {
+        setTree(data.entries);
+        const newFolderContents = new Map<string, Entry[]>();
+        if (data.folders && typeof data.folders === 'object') {
+          Object.entries(data.folders as Record<string, Entry[]>).forEach(([folderPath, children]) => {
+            if (Array.isArray(children)) {
+              newFolderContents.set(folderPath, children);
+            }
+          });
+        }
+        setFolderContents(newFolderContents);
+      } else if (Array.isArray(data)) {
         setTree(data);
-        
-        // Load contents for all directories in the root
-        const newFolderContents = new Map();
-        
-        // Process each directory
-        for (const entry of data) {
-          if (entry.type === 'dir') {
+        const newFolderContents = new Map<string, Entry[]>();
+        const dirs = data.filter((entry: Entry) => entry.type === 'dir');
+        await Promise.all(
+          dirs.map(async (entry: Entry) => {
             try {
               const subContents = await loadSubdirectory(entry.path);
               newFolderContents.set(entry.path, subContents);
             } catch (err) {
               console.error(`Failed to load contents for ${entry.path}:`, err);
             }
-          }
-        }
-        
+          }),
+        );
         setFolderContents(newFolderContents);
       } else {
         console.error('Tree data is not an array:', data);
         setTree([]);
       }
-      
+
       setCurrentPath(dir);
     } catch (error) {
       console.error('Failed to load tree:', error);
@@ -890,30 +965,32 @@ const persistProjectPreferences = useCallback(
     }
   }, [projectId, loadSubdirectory]);
 
-  // Load subdirectory contents
-
   // Load folder contents
-  const handleLoadFolder = useCallback(async (path: string) => {
-    const contents = await loadSubdirectory(path);
+  const handleLoadFolder = useCallback(async (folderPath: string) => {
+    const contents = await loadSubdirectory(folderPath);
+    const nestedDirs = contents.filter((entry) => entry.type === 'dir');
+
     setFolderContents(prev => {
       const newMap = new Map(prev);
-      newMap.set(path, contents);
-      
-      // Also load nested directories
-      for (const entry of contents) {
-        if (entry.type === 'dir') {
-          const fullPath = `${path}/${entry.path}`;
-          // Don't load if already loaded
-          if (!newMap.has(fullPath)) {
-            loadSubdirectory(fullPath).then(subContents => {
-              setFolderContents(prev2 => new Map(prev2).set(fullPath, subContents));
-            });
-          }
-        }
-      }
-      
+      newMap.set(folderPath, contents);
       return newMap;
     });
+
+    if (nestedDirs.length > 0) {
+      const nestedResults = await Promise.all(
+        nestedDirs.map(async (entry) => ({
+          path: entry.path,
+          contents: await loadSubdirectory(entry.path),
+        })),
+      );
+      setFolderContents(prev => {
+        const newMap = new Map(prev);
+        for (const item of nestedResults) {
+          newMap.set(item.path, item.contents);
+        }
+        return newMap;
+      });
+    }
   }, [loadSubdirectory]);
 
   // Toggle folder expansion
@@ -1049,17 +1126,22 @@ const persistProjectPreferences = useCallback(
     if (selectedFile && !hljs) {
       import('highlight.js/lib/common').then(mod => {
         setHljs(mod.default);
-        // Load highlight.js CSS dynamically
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css';
-        document.head.appendChild(link);
+        // Load highlight.js CSS dynamically once
+        if (!document.getElementById('claudable-hljs-css')) {
+          const link = document.createElement('link');
+          link.id = 'claudable-hljs-css';
+          link.rel = 'stylesheet';
+          link.href = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css';
+          document.head.appendChild(link);
+        }
       });
     }
   }, [selectedFile, hljs]);
 
+  const deferredEditedContent = useDeferredValue(editedContent);
+
   const highlightedCode = useMemo(() => {
-    const code = editedContent ?? '';
+    const code = deferredEditedContent ?? '';
     if (!code) {
       return '&nbsp;';
     }
@@ -1081,7 +1163,7 @@ const persistProjectPreferences = useCallback(
         return escapeHtml(code);
       }
     }
-  }, [hljs, editedContent, selectedFile]);
+  }, [hljs, deferredEditedContent, selectedFile]);
 
   const onEditorChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>) => {
     const value = event.target.value;
@@ -1693,6 +1775,18 @@ const persistProjectPreferences = useCallback(
       return;
     }
 
+    // Attach picked preview element context when user selected an element visually
+    if (selectedElement && !messageOverride?.startsWith('Please fix the following preview error')) {
+      const elementContext = [
+        `[Selected preview element on route "${selectedElement.route || currentRoute || '/'}"]`,
+        `- Tag: <${selectedElement.tag}>`,
+        `- Selector: ${selectedElement.selector}`,
+        ...(selectedElement.className ? [`- Classes: ${selectedElement.className}`] : []),
+        ...(selectedElement.text ? [`- Text: "${selectedElement.text}"`] : []),
+      ].join('\n');
+      finalMessage = `${elementContext}\n\n${finalMessage}`.trim();
+    }
+
     // Add additional instructions in Chat Mode
     if (mode === 'chat') {
       finalMessage = finalMessage + "\n\nDo not modify code, only answer to the user's request.";
@@ -1825,6 +1919,7 @@ const persistProjectPreferences = useCallback(
         conversationId: conversationId || undefined,
         requestId,
         selectedModel,
+        thinkingMode,
       };
 
       console.log('📸 Sending request to act API:', {
@@ -1966,11 +2061,7 @@ const persistProjectPreferences = useCallback(
           : '';
 
       createRequest(resolvedRequestId, userMessageId, finalMessage, mode);
-      
-      // Refresh data after completion
-      await loadTree('.');
-
-      // Reset prompt and uploaded images
+      setSelectedElement(null);
       setPrompt('');
       // Clean up old format images if any
       if (uploadedImages && uploadedImages.length > 0) {
@@ -2071,28 +2162,312 @@ const persistProjectPreferences = useCallback(
     }
   }, [projectId]);
 
-  // NEW: Auto control preview server based on active request status
+  // Stop active AI generation
+  const handleStopGeneration = useCallback(async () => {
+    try {
+      await fetch(`${API_BASE}/api/chat/${projectId}/stop`, { method: 'POST' });
+    } catch (error) {
+      console.error('Failed to stop generation:', error);
+    } finally {
+      setIsRunning(false);
+      clearActiveRequests();
+    }
+  }, [projectId, clearActiveRequests]);
+
+  // Load version history checkpoints
+  const loadHistory = useCallback(async () => {
+    if (!projectId) return;
+    setIsLoadingHistory(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/projects/${projectId}/history?limit=30`, {
+        cache: 'no-store',
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setCheckpoints(Array.isArray(data?.checkpoints) ? data.checkpoints : []);
+        setHistoryHeadSha(typeof data?.headSha === 'string' ? data.headSha : null);
+      }
+    } catch (error) {
+      console.warn('Failed to load project history:', error);
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, [projectId]);
+
+  const handleCreateCheckpoint = useCallback(async () => {
+    const label = typeof window !== 'undefined' ? window.prompt('Checkpoint description:', 'Manual checkpoint') : null;
+    if (label === null) return;
+    try {
+      const response = await fetch(`${API_BASE}/api/projects/${projectId}/history`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: label.trim() || 'Manual checkpoint' }),
+      });
+      if (response.ok) {
+        await loadHistory();
+      }
+    } catch (error) {
+      console.error('Failed to create checkpoint:', error);
+    }
+  }, [projectId, loadHistory]);
+
+  const handleRestoreCheckpoint = useCallback(async (sha: string, shortSha: string) => {
+    if (restoringSha) return;
+    const confirmed =
+      typeof window !== 'undefined'
+        ? window.confirm(`Restore project files to checkpoint ${shortSha}? Current changes will be saved as a backup commit first.`)
+        : true;
+    if (!confirmed) return;
+
+    setRestoringSha(sha);
+    try {
+      const response = await fetch(`${API_BASE}/api/projects/${projectId}/history/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sha }),
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err?.error || 'Restore failed');
+      }
+      await Promise.all([loadTree('.'), loadHistory()]);
+      if (selectedFile) {
+        await reloadCurrentFile();
+      }
+      refreshPreview();
+      setPreviewError(null);
+    } catch (error) {
+      console.error('Failed to restore checkpoint:', error);
+      alert(error instanceof Error ? error.message : 'Failed to restore checkpoint');
+    } finally {
+      setRestoringSha(null);
+    }
+  }, [projectId, restoringSha, loadTree, loadHistory, selectedFile, reloadCurrentFile, refreshPreview]);
+
+  // Load preview dev-server logs
+  const loadPreviewLogs = useCallback(async () => {
+    if (!projectId) return;
+    setIsLoadingPreviewLogs(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/projects/${projectId}/preview/logs`, {
+        cache: 'no-store',
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setPreviewLogs(Array.isArray(data?.logs) ? data.logs : []);
+        if (typeof data?.lastError === 'string' && data.lastError) {
+          setPreviewError(data.lastError);
+        }
+      }
+    } catch (error) {
+      console.warn('Failed to fetch preview logs:', error);
+    } finally {
+      setIsLoadingPreviewLogs(false);
+    }
+  }, [projectId]);
+
+  const handleClearPreviewLogs = useCallback(async () => {
+    try {
+      await fetch(`${API_BASE}/api/projects/${projectId}/preview/logs`, { method: 'DELETE' });
+      setPreviewLogs([]);
+      setPreviewError(null);
+    } catch (error) {
+      console.warn('Failed to clear preview logs:', error);
+    }
+  }, [projectId]);
+
+  const runActRef = useRef(runAct);
+  runActRef.current = runAct;
+
+  const handleFixPreviewErrorWithAI = useCallback(async () => {
+    if (!previewError || isRunning || hasActiveRequests) return;
+    const recentLogs = previewLogs.slice(-25).join('\n');
+    const fixPrompt = [
+      'Please fix the following preview error in this project:',
+      '',
+      '```',
+      previewError,
+      '```',
+      ...(recentLogs ? ['', 'Recent dev server logs:', '```', recentLogs, '```'] : []),
+      '',
+      'Diagnose the root cause and fix the code directly.',
+    ].join('\n');
+    setPreviewError(null);
+    await runActRef.current(fixPrompt);
+  }, [previewError, previewLogs, isRunning, hasActiveRequests]);
+
+  // Toggle Lovable-style visual element picker inside preview iframe
+  const toggleInspectorMode = useCallback(() => {
+    setIsInspectorActive(prev => {
+      const next = !prev;
+      try {
+        iframeRef.current?.contentWindow?.postMessage(
+          { type: 'claudable:inspector:toggle', enabled: next },
+          '*',
+        );
+      } catch {
+        // ignore cross-origin postMessage errors
+      }
+      return next;
+    });
+  }, []);
+
+  // Listen to preview iframe messages (visual element selection, client runtime errors, route sync)
+  useEffect(() => {
+    const handleWindowMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'claudable:inspector:select' && data.element) {
+        setSelectedElement(data.element as SelectedPreviewElement);
+        setIsInspectorActive(false);
+      } else if (data.type === 'claudable:inspector:cancelled') {
+        setIsInspectorActive(false);
+      } else if (data.type === 'claudable:preview:error' && typeof data.message === 'string') {
+        setPreviewError(data.message);
+      } else if (data.type === 'claudable:preview:route' && typeof data.path === 'string') {
+        setCurrentRoute(data.path || '/');
+      }
+    };
+    window.addEventListener('message', handleWindowMessage);
+    return () => window.removeEventListener('message', handleWindowMessage);
+  }, []);
+
+  // Fetch logs while logs drawer is open
+  useEffect(() => {
+    if (!showPreviewLogs || !projectId) return;
+    void loadPreviewLogs();
+    const timer = setInterval(() => {
+      if (!document.hidden) {
+        void loadPreviewLogs();
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [showPreviewLogs, projectId, loadPreviewLogs]);
+
+  // Load history whenever History panel opens
+  useEffect(() => {
+    if (showHistoryPanel) {
+      void loadHistory();
+    }
+  }, [showHistoryPanel, loadHistory]);
+
+  // Code Explorer: create file/folder, delete entry, and debounced search
+  const handleCreateNewEntry = useCallback(async (type: 'file' | 'dir') => {
+    const promptLabel = type === 'dir' ? 'New folder path (e.g. components/ui):' : 'New file path (e.g. components/Card.tsx):';
+    const input = typeof window !== 'undefined' ? window.prompt(promptLabel) : null;
+    if (!input || !input.trim()) return;
+    const entryPath = input.trim();
+    try {
+      const response = await fetch(`${API_BASE}/api/repo/${projectId}/file`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: entryPath, type, content: '' }),
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err?.error || `Failed to create ${type}`);
+      }
+      await loadTree('.');
+      if (type === 'file') {
+        await openFile(entryPath);
+      }
+    } catch (error) {
+      alert(error instanceof Error ? error.message : `Failed to create ${type}`);
+    }
+  }, [projectId, loadTree, openFile]);
+
+  const handleDeleteEntry = useCallback(async (entryPath: string, type: 'file' | 'dir') => {
+    const confirmed =
+      typeof window !== 'undefined'
+        ? window.confirm(`Delete ${type === 'dir' ? 'folder' : 'file'} "${entryPath}"?`)
+        : true;
+    if (!confirmed) return;
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/repo/${projectId}/file?path=${encodeURIComponent(entryPath)}`,
+        { method: 'DELETE' },
+      );
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err?.error || 'Failed to delete entry');
+      }
+      if (selectedFile === entryPath || selectedFile.startsWith(`${entryPath}/`)) {
+        setSelectedFile('');
+        setContent('');
+        setEditedContent('');
+        editedContentRef.current = '';
+        setHasUnsavedChanges(false);
+      }
+      await loadTree('.');
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Failed to delete entry');
+    }
+  }, [projectId, selectedFile, loadTree]);
+
+  useEffect(() => {
+    const q = fileSearchQuery.trim();
+    if (!q || !projectId) {
+      setFileSearchMatches([]);
+      setIsSearchingFiles(false);
+      return;
+    }
+    setIsSearchingFiles(true);
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE}/api/repo/${projectId}/search?q=${encodeURIComponent(q)}&limit=40`,
+          { signal: controller.signal },
+        );
+        if (response.ok) {
+          const data = await response.json();
+          setFileSearchMatches(Array.isArray(data?.matches) ? data.matches : []);
+        }
+      } catch {
+        // aborted or network error
+      } finally {
+        setIsSearchingFiles(false);
+      }
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [fileSearchQuery, projectId]);
+
+  // NEW: Auto control preview server and refresh tree/preview when an AI turn completes
   const previousActiveState = useRef(false);
   
   useEffect(() => {
-    if (!hasActiveRequests && !previewUrl && !isStartingPreview) {
-      if (!previousActiveState.current) {
-        console.log('🔄 Preview not running; auto-starting');
-      } else {
-        console.log('✅ Task completed, ensuring preview server is running');
+    if (!hasActiveRequests) {
+      if (!previewUrl && !isStartingPreview) {
+        start();
+      } else if (previousActiveState.current) {
+        // AI just finished a turn: refresh tree, open file, preview, and history
+        void loadTree('.');
+        if (selectedFile && !hasUnsavedChanges) {
+          void reloadCurrentFile();
+        }
+        if (previewUrl) {
+          refreshPreview();
+        }
+        if (showHistoryPanel) {
+          void loadHistory();
+        }
       }
-      start();
     }
 
     previousActiveState.current = hasActiveRequests;
-  }, [hasActiveRequests, previewUrl, isStartingPreview, start]);
+  }, [hasActiveRequests, previewUrl, isStartingPreview, start, loadTree, selectedFile, hasUnsavedChanges, reloadCurrentFile, refreshPreview, showHistoryPanel, loadHistory]);
 
-  // Poll for file changes in code view
+  // Poll for file changes in code view (low frequency & visibility-aware)
   useEffect(() => {
     if (!showPreview && selectedFile && !hasUnsavedChanges) {
       const interval = setInterval(() => {
-        reloadCurrentFile();
-      }, 2000); // Check every 2 seconds
+        if (!document.hidden) {
+          reloadCurrentFile();
+        }
+      }, 5000);
 
       return () => clearInterval(interval);
     }
@@ -2108,19 +2483,15 @@ const persistProjectPreferences = useCallback(
 
     const initializeChat = async () => {
       try {
-        const projectSettings = await loadProjectInfoRef.current?.();
+        const [projectSettings] = await Promise.all([
+          loadProjectInfoRef.current?.(),
+          loadTreeRef.current?.('.'),
+          loadDeployStatusRef.current?.(),
+          checkCurrentDeploymentRef.current?.(),
+        ]);
         if (canceled) return;
 
         await loadSettingsRef.current?.(projectSettings);
-        if (canceled) return;
-
-        await loadTreeRef.current?.('.');
-        if (canceled) return;
-
-        await loadDeployStatusRef.current?.();
-        if (canceled) return;
-
-        checkCurrentDeploymentRef.current?.();
       } catch (error) {
         console.error('Failed to initialize chat view:', error);
       }
@@ -2300,8 +2671,18 @@ const persistProjectPreferences = useCallback(
                   }
                 }}
                 onSseFallbackActive={(active) => {
-                  console.log('🔄 [SSE] Fallback status:', active);
                   setIsSseFallbackActive(active);
+                }}
+                onPreviewError={(errMessage) => {
+                  setPreviewError(errMessage);
+                }}
+                onPreviewSuccess={() => {
+                  setPreviewError(null);
+                }}
+                onCheckpointEvent={() => {
+                  if (showHistoryPanel) {
+                    void loadHistory();
+                  }
                 }}
                 onProjectStatusUpdate={handleProjectStatusUpdate}
                 startRequest={startRequest}
@@ -2317,7 +2698,9 @@ const persistProjectPreferences = useCallback(
                   // Pass images to runAct
                   runAct(message, images);
                 }}
-                disabled={isRunning}
+                onStop={handleStopGeneration}
+                disabled={isRunning || hasActiveRequests}
+                isRunning={isRunning || hasActiveRequests}
                 placeholder={mode === 'act' ? "Ask Claudable..." : "Chat with Claudable..."}
                 mode={mode}
                 onModeChange={setMode}
@@ -2332,6 +2715,8 @@ const persistProjectPreferences = useCallback(
                 cliOptions={cliOptions}
                 onCliChange={handleCliChange}
                 cliChangeDisabled={isUpdatingModel}
+                selectedElement={selectedElement}
+                onClearSelectedElement={() => setSelectedElement(null)}
               />
             </div>
           </div>
@@ -2403,15 +2788,52 @@ const persistProjectPreferences = useCallback(
                       <div className="flex items-center gap-1.5">
                         <button 
                           className="h-9 w-9 flex items-center justify-center bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"
-                          onClick={() => {
-                            const iframe = document.querySelector('iframe');
-                            if (iframe) {
-                              iframe.src = iframe.src;
-                            }
-                          }}
+                          onClick={refreshPreview}
                           title="Refresh preview"
                         >
                           <FaRedo size={14} />
+                        </button>
+
+                        {/* Open Preview in New Tab */}
+                        <a
+                          href={`${previewUrl.split('?')[0]}${currentRoute.startsWith('/') ? currentRoute : `/${currentRoute}`}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="h-9 w-9 flex items-center justify-center bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"
+                          title="Open preview in new tab"
+                        >
+                          <ExternalLink size={14} />
+                        </a>
+
+                        {/* Visual Element Picker (Select to Edit) */}
+                        <button
+                          type="button"
+                          onClick={toggleInspectorMode}
+                          className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${
+                            isInspectorActive
+                              ? 'bg-blue-50 text-blue-600 border border-blue-200'
+                              : 'bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200'
+                          }`}
+                          title="Select element in preview to edit with AI"
+                        >
+                          <MousePointer size={14} />
+                        </button>
+
+                        {/* Preview Logs Drawer Toggle */}
+                        <button
+                          type="button"
+                          onClick={() => setShowPreviewLogs(prev => !prev)}
+                          className={`relative h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${
+                            showPreviewLogs
+                              ? 'bg-gray-900 text-white'
+                              : 'bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200'
+                          }`}
+                          title="Toggle preview server logs"
+                        >
+                          <Terminal size={14} />
+                          {previewError && (
+                            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" />
+                          )}
                         </button>
                         
                         {/* Device Mode Toggle */}
@@ -2424,8 +2846,21 @@ const persistProjectPreferences = useCallback(
                                 : 'text-gray-400 hover:text-gray-600 '
                             }`}
                             onClick={() => setDeviceMode('desktop')}
+                            title="Desktop"
                           >
                             <FaDesktop size={14} />
+                          </button>
+                          <button
+                            aria-label="Tablet preview"
+                            className={`h-7 w-7 flex items-center justify-center rounded transition-colors ${
+                              deviceMode === 'tablet'
+                                ? 'text-blue-600 bg-blue-50 '
+                                : 'text-gray-400 hover:text-gray-600 '
+                            }`}
+                            onClick={() => setDeviceMode('tablet')}
+                            title="Tablet"
+                          >
+                            <Tablet size={14} />
                           </button>
                           <button
                             aria-label="Mobile preview"
@@ -2435,6 +2870,7 @@ const persistProjectPreferences = useCallback(
                                 : 'text-gray-400 hover:text-gray-600 '
                             }`}
                             onClick={() => setDeviceMode('mobile')}
+                            title="Mobile"
                           >
                             <FaMobileAlt size={14} />
                           </button>
@@ -2445,6 +2881,94 @@ const persistProjectPreferences = useCallback(
                 </div>
                 
                 <div className="flex items-center gap-2">
+                  {/* Version History / Checkpoints Button */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowHistoryPanel(prev => !prev)}
+                      className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${
+                        showHistoryPanel
+                          ? 'bg-gray-900 text-white'
+                          : 'bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200'
+                      }`}
+                      title="Version History & Checkpoints"
+                    >
+                      <History size={16} />
+                    </button>
+
+                    {showHistoryPanel && (
+                      <div className="absolute right-0 mt-2 w-80 max-h-[420px] flex flex-col bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden">
+                        <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between bg-gray-50">
+                          <div>
+                            <h3 className="text-sm font-semibold text-gray-900">Version History</h3>
+                            <p className="text-[11px] text-gray-500">Auto-saved git checkpoints</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleCreateCheckpoint}
+                            className="px-2.5 py-1 text-xs font-medium rounded-lg bg-gray-900 text-white hover:bg-gray-800 transition-colors"
+                          >
+                            Save
+                          </button>
+                        </div>
+                        <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
+                          {isLoadingHistory ? (
+                            <div className="p-4 text-center text-xs text-gray-500">Loading history…</div>
+                          ) : checkpoints.length === 0 ? (
+                            <div className="p-4 text-center text-xs text-gray-500">
+                              No checkpoints yet. Changes are saved automatically after each AI turn.
+                            </div>
+                          ) : (
+                            checkpoints.map((cp) => {
+                              const isCurrent = cp.sha === historyHeadSha;
+                              return (
+                                <div key={cp.sha} className="px-4 py-2.5 hover:bg-gray-50 flex items-start justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-mono text-[11px] text-gray-500">{cp.shortSha}</span>
+                                      {isCurrent && (
+                                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">
+                                          Current
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-xs text-gray-900 font-medium truncate mt-0.5" title={cp.message}>
+                                      {cp.message}
+                                    </p>
+                                    <p className="text-[11px] text-gray-500 mt-0.5">
+                                      {new Date(cp.committedAt).toLocaleString()}
+                                      {cp.filesChanged.length > 0 ? ` • ${cp.filesChanged.length} file${cp.filesChanged.length > 1 ? 's' : ''}` : ''}
+                                    </p>
+                                  </div>
+                                  {!isCurrent && (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(restoringSha)}
+                                      onClick={() => handleRestoreCheckpoint(cp.sha, cp.shortSha)}
+                                      className="shrink-0 px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                                    >
+                                      {restoringSha === cp.sha ? '…' : 'Restore'}
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Export Project ZIP Button */}
+                  <a
+                    href={`${API_BASE}/api/projects/${projectId}/export`}
+                    download
+                    className="h-9 w-9 flex items-center justify-center bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"
+                    title="Download project as ZIP"
+                  >
+                    <Download size={15} />
+                  </a>
+
                   {/* Settings Button */}
                   <button 
                     onClick={() => setShowGlobalSettings(true)}
@@ -2655,64 +3179,146 @@ const persistProjectPreferences = useCallback(
                     style={{ height: '100%' }}
                   >
                 {previewUrl ? (
-                  <div className="relative w-full h-full bg-gray-100 flex items-center justify-center">
-                    <div 
-                      className={`bg-white ${
-                        deviceMode === 'mobile' 
-                          ? 'w-[375px] h-[667px] rounded-[25px] border-8 border-gray-800 shadow-2xl' 
-                          : 'w-full h-full'
-                      } overflow-hidden`}
-                    >
-                      <iframe 
-                        ref={iframeRef}
-                        className="w-full h-full border-none bg-white "
-                        src={previewUrl}
-                        onError={() => {
-                          // Show error overlay
-                          const overlay = document.getElementById('iframe-error-overlay');
-                          if (overlay) overlay.style.display = 'flex';
-                        }}
-                        onLoad={() => {
-                          // Hide error overlay when loaded successfully
-                          const overlay = document.getElementById('iframe-error-overlay');
-                          if (overlay) overlay.style.display = 'none';
-                        }}
-                      />
-                      
-                      {/* Error overlay */}
-                    <div 
-                      id="iframe-error-overlay"
-                      className="absolute inset-0 bg-gray-50 flex items-center justify-center z-10"
-                      style={{ display: 'none' }}
-                    >
-                      <div className="text-center max-w-md mx-auto p-6">
-                        <div className="text-4xl mb-4">🔄</div>
-                        <h3 className="text-lg font-semibold text-gray-800 mb-2">
-                          Connection Issue
-                        </h3>
-                        <p className="text-gray-600 mb-4">
-                          The preview couldn&apos;t load properly. Try clicking the refresh button to reload the page.
-                        </p>
-                        <button
-                          className="flex items-center gap-2 mx-auto px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors"
-                          onClick={() => {
-                            const iframe = document.querySelector('iframe');
-                            if (iframe) {
-                              iframe.src = iframe.src;
-                            }
+                  <div className="relative w-full h-full bg-gray-100 flex flex-col">
+                    <div className="flex-1 min-h-0 flex items-center justify-center relative overflow-hidden">
+                      <div 
+                        className={`bg-white ${
+                          deviceMode === 'mobile' 
+                            ? 'w-[375px] h-[667px] rounded-[25px] border-8 border-gray-800 shadow-2xl' 
+                            : deviceMode === 'tablet'
+                            ? 'w-[768px] h-full border-x border-gray-300 shadow-xl'
+                            : 'w-full h-full'
+                        } overflow-hidden`}
+                      >
+                        <iframe 
+                          ref={iframeRef}
+                          className="w-full h-full border-none bg-white "
+                          src={previewUrl}
+                          onError={() => {
+                            const overlay = document.getElementById('iframe-error-overlay');
+                            if (overlay) overlay.style.display = 'flex';
+                          }}
+                          onLoad={() => {
                             const overlay = document.getElementById('iframe-error-overlay');
                             if (overlay) overlay.style.display = 'none';
+                            if (isInspectorActive) {
+                              try {
+                                iframeRef.current?.contentWindow?.postMessage(
+                                  { type: 'claudable:inspector:toggle', enabled: true },
+                                  '*',
+                                );
+                              } catch {
+                                // ignore
+                              }
+                            }
                           }}
+                        />
+                        
+                        {/* Error overlay */}
+                        <div 
+                          id="iframe-error-overlay"
+                          className="absolute inset-0 bg-gray-50 flex items-center justify-center z-10"
+                          style={{ display: 'none' }}
                         >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M1 4v6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          </svg>
-                          Refresh Now
-                        </button>
+                          <div className="text-center max-w-md mx-auto p-6">
+                            <div className="text-4xl mb-4">🔄</div>
+                            <h3 className="text-lg font-semibold text-gray-800 mb-2">
+                              Connection Issue
+                            </h3>
+                            <p className="text-gray-600 mb-4">
+                              The preview couldn&apos;t load properly. Try clicking the refresh button to reload the page.
+                            </p>
+                            <button
+                              className="flex items-center gap-2 mx-auto px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors"
+                              onClick={() => {
+                                refreshPreview();
+                                const overlay = document.getElementById('iframe-error-overlay');
+                                if (overlay) overlay.style.display = 'none';
+                              }}
+                            >
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M1 4v6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                              Refresh Now
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
-                    </div>
+
+                    {/* Preview Error Bar with One-Click Fix with AI */}
+                    {previewError && (
+                      <div className="flex-shrink-0 bg-white border-t border-red-200 px-4 py-2.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-red-600">Preview error detected</div>
+                          <div className="text-xs text-gray-700 font-mono truncate" title={previewError}>
+                            {previewError.split('\n')[0]}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewError(null)}
+                            className="px-2.5 py-1.5 text-xs text-gray-600 hover:text-gray-900 rounded-lg hover:bg-gray-100"
+                          >
+                            Dismiss
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isRunning || hasActiveRequests}
+                            onClick={handleFixPreviewErrorWithAI}
+                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-50"
+                          >
+                            <Wrench size={12} />
+                            Fix with AI
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Collapsible Live Preview Server Logs Drawer */}
+                    {showPreviewLogs && (
+                      <div className="flex-shrink-0 h-48 bg-gray-950 text-gray-100 border-t border-gray-800 flex flex-col">
+                        <div className="px-3 py-1.5 border-b border-gray-800 flex items-center justify-between text-xs">
+                          <span className="font-mono text-gray-300">Preview Logs</span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={loadPreviewLogs}
+                              className="text-gray-400 hover:text-white"
+                            >
+                              {isLoadingPreviewLogs ? 'Refreshing…' : 'Refresh'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleClearPreviewLogs}
+                              className="text-gray-400 hover:text-white"
+                            >
+                              Clear
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowPreviewLogs(false)}
+                              className="text-gray-400 hover:text-white"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex-1 overflow-y-auto p-3 font-mono text-[11px] leading-relaxed space-y-0.5">
+                          {previewLogs.length === 0 ? (
+                            <div className="text-gray-500">No logs yet.</div>
+                          ) : (
+                            previewLogs.map((line, idx) => (
+                              <div key={idx} className="whitespace-pre-wrap break-words text-gray-200">
+                                {line}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="h-full w-full flex items-center justify-center bg-gray-50 relative">
@@ -2940,9 +3546,65 @@ const persistProjectPreferences = useCallback(
               >
                 {/* Left Sidebar - File Explorer (VS Code style) */}
                 <div className="w-64 flex-shrink-0 bg-gray-50 border-r border-gray-200 flex flex-col">
-                  {/* File Tree */}
+                  {/* Compact Explorer Actions & Search */}
+                  <div className="px-2 py-2 border-b border-gray-200 flex items-center gap-1.5">
+                    <div className="flex-1 flex items-center bg-white border border-gray-200 rounded-md px-2 h-7">
+                      <Search size={11} className="text-gray-400 mr-1.5 shrink-0" />
+                      <input
+                        type="text"
+                        value={fileSearchQuery}
+                        onChange={(e) => setFileSearchQuery(e.target.value)}
+                        placeholder="Search files…"
+                        className="w-full bg-transparent text-xs text-gray-700 outline-none placeholder:text-gray-400"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCreateNewEntry('file')}
+                      className="h-7 w-7 flex items-center justify-center rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-200"
+                      title="New file"
+                    >
+                      <FilePlus size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCreateNewEntry('dir')}
+                      className="h-7 w-7 flex items-center justify-center rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-200"
+                      title="New folder"
+                    >
+                      <FolderPlus size={13} />
+                    </button>
+                  </div>
+
+                  {/* File Tree or Search Results */}
                   <div className="flex-1 overflow-y-auto bg-gray-50 custom-scrollbar">
-                    {!tree || tree.length === 0 ? (
+                    {fileSearchQuery.trim() ? (
+                      isSearchingFiles ? (
+                        <div className="px-3 py-6 text-center text-[11px] text-gray-500">Searching…</div>
+                      ) : fileSearchMatches.length === 0 ? (
+                        <div className="px-3 py-6 text-center text-[11px] text-gray-500">No matches found</div>
+                      ) : (
+                        <div className="py-1">
+                          {fileSearchMatches.map((match, idx) => (
+                            <button
+                              key={`${match.path}-${match.lineNumber ?? idx}`}
+                              type="button"
+                              onClick={() => openFile(match.path)}
+                              className={`w-full text-left px-2.5 py-1.5 hover:bg-gray-100 ${
+                                selectedFile === match.path ? 'bg-blue-50' : ''
+                              }`}
+                            >
+                              <div className="text-xs font-medium text-gray-800 truncate">{match.path}</div>
+                              {match.preview && (
+                                <div className="text-[11px] text-gray-500 font-mono truncate">
+                                  {match.lineNumber ? `L${match.lineNumber}: ` : ''}{match.preview}
+                                </div>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      )
+                    ) : !tree || tree.length === 0 ? (
                       <div className="px-3 py-8 text-center text-[11px] text-gray-600 select-none">
                         No files found
                       </div>
@@ -2955,6 +3617,7 @@ const persistProjectPreferences = useCallback(
                         onToggleFolder={toggleFolder}
                         onSelectFile={openFile}
                         onLoadFolder={handleLoadFolder}
+                        onDeleteEntry={handleDeleteEntry}
                         level={0}
                         parentPath=""
                         getFileIcon={getFileIcon}

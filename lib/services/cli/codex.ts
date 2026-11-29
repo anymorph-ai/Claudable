@@ -20,6 +20,8 @@ import {
   markUserRequestAsFailed,
 } from '@/lib/services/user-requests';
 import { serializeMessage, createRealtimeMessage } from '@/lib/serializers/chat';
+import { activeRunRegistry } from './run-registry';
+import { createAutoCheckpoint } from '@/lib/services/checkpoints';
 
 type ToolAction = 'Write' | 'Edit' | 'Delete' | 'Bash' | 'Info';
 
@@ -561,6 +563,19 @@ async function executeCodex(
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
+  const runHandle = activeRunRegistry.register(
+    projectId,
+    'codex',
+    () => {
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+    },
+    requestId,
+  );
+
   const stderrBuffer: string[] = [];
   child.stderr?.on('data', (chunk) => {
     const text = String(chunk).trim();
@@ -903,6 +918,17 @@ async function executeCodex(
     if (hasCompleted) {
       return;
     }
+    if (runHandle.isAborted()) {
+      void (async () => {
+        await flushAssistantMessage(true);
+        publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
+        if (requestId) {
+          await markUserRequestAsCompleted(requestId);
+        }
+        hasCompleted = true;
+      })();
+      return;
+    }
     const detailParts: string[] = [];
     if (typeof code === 'number') {
       detailParts.push(`exit code ${code}`);
@@ -986,12 +1012,36 @@ async function executeCodex(
     await flushAssistantMessage(true);
     hasCompleted = true;
 
+    if (runHandle.isAborted()) {
+      publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
+      if (requestId) {
+        await markUserRequestAsCompleted(requestId);
+      }
+      return;
+    }
+
+    await createAutoCheckpoint({
+      projectId,
+      repoPath,
+      summary: instruction,
+      cliSource: 'codex',
+      requestId,
+    });
+
     publishStatus(projectId, 'completed', requestId);
     if (requestId) {
       await markUserRequestAsCompleted(requestId);
     }
   } catch (error) {
     await flushAssistantMessage(true);
+    if (runHandle.isAborted()) {
+      hasCompleted = true;
+      publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
+      if (requestId) {
+        await markUserRequestAsCompleted(requestId);
+      }
+      return;
+    }
     const message =
       error instanceof Error ? error.message : stderrBuffer.slice(-5).join('\n') || 'Codex execution failed';
     publishStatus(projectId, 'completed', requestId, 'Codex execution terminated');
@@ -1000,6 +1050,7 @@ async function executeCodex(
     }
     throw error;
   } finally {
+    runHandle.unregister();
     rl.close();
     if (!child.killed) {
       child.stdin?.end();

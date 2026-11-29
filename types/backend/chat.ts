@@ -21,6 +21,7 @@ export interface Message {
   metadataJson: string | null;
   parentMessageId: string | null;
   cliSource: string | null;
+  commitSha?: string | null;
   createdAt: Date;
   updatedAt: Date;
   requestId?: string | null;
@@ -60,6 +61,7 @@ export interface ChatActRequest {
   isInitialPrompt?: boolean;
   selectedModel?: string;
   requestId?: string;
+  thinkingMode?: boolean;
 }
 
 export interface CreateMessageInput {
@@ -72,5 +74,6 @@ export interface CreateMessageInput {
   sessionId?: string | null;
   conversationId?: string | null;
   cliSource?: string | null;
+  commitSha?: string | null;
   requestId?: string | null;
 }

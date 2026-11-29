@@ -7,7 +7,9 @@ import path from 'path';
 import fs from 'fs/promises';
 import { findAvailablePort } from '@/lib/utils/ports';
 import { getProjectById, updateProject, updateProjectStatus } from './project';
+import { streamManager } from './stream';
 import { scaffoldBasicNextApp } from '@/lib/utils/scaffold';
+import { ensurePreviewInspectorScript } from '@/lib/utils/preview-inspector';
 import { PREVIEW_CONFIG } from '@/lib/config/constants';
 
 const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -97,7 +99,46 @@ interface PreviewProcess {
   url: string;
   status: PreviewStatus;
   logs: string[];
+  lastError: string | null;
+  pendingErrorLines: string[];
+  errorFlushTimer: NodeJS.Timeout | null;
   startedAt: Date;
+}
+
+function stripAnsiCodes(input: string): string {
+  // eslint-disable-next-line no-control-regex
+  return input.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '');
+}
+
+const PREVIEW_ERROR_PATTERNS = [
+  /failed to compile/i,
+  /build error/i,
+  /module not found/i,
+  /syntaxerror\b/i,
+  /typeerror\b/i,
+  /referenceerror\b/i,
+  /unhandled runtime error/i,
+  /type error:/i,
+  /error:\s+\S/i,
+  /⨯\s+\S/,
+  /cannot find module/i,
+  /hydration failed/i,
+];
+
+const PREVIEW_SUCCESS_PATTERNS = [
+  /✓\s*compiled/i,
+  /compiled\s+successfully/i,
+  /✓\s*ready\s+in/i,
+  /ready\s+in\s+\d+/i,
+];
+
+function isPreviewErrorLine(line: string): boolean {
+  if (line.startsWith('[PreviewManager]')) return false;
+  return PREVIEW_ERROR_PATTERNS.some((pattern) => pattern.test(line));
+}
+
+function isPreviewSuccessLine(line: string): boolean {
+  return PREVIEW_SUCCESS_PATTERNS.some((pattern) => pattern.test(line));
 }
 
 interface EnvOverrides {
@@ -487,7 +528,7 @@ async function waitForPreviewReady(
   url: string,
   log: (chunk: Buffer | string) => void,
   timeoutMs = 30_000,
-  intervalMs = 1_000
+  intervalMs = 200
 ) {
   const start = Date.now();
   let attempts = 0;
@@ -589,6 +630,7 @@ export interface PreviewInfo {
   url: string | null;
   status: PreviewStatus;
   logs: string[];
+  lastError?: string | null;
   pid?: number;
 }
 
@@ -609,18 +651,73 @@ class PreviewManager {
   private installing = new Map<string, Promise<void>>();
   private starting = new Map<string, Promise<PreviewInfo>>();
 
-  private getLogger(processInfo: PreviewProcess) {
+  private getLogger(projectId: string, processInfo: PreviewProcess) {
+    const flushPendingError = () => {
+      if (processInfo.errorFlushTimer) {
+        clearTimeout(processInfo.errorFlushTimer);
+        processInfo.errorFlushTimer = null;
+      }
+      if (processInfo.pendingErrorLines.length === 0) {
+        return;
+      }
+      const message = processInfo.pendingErrorLines.join('\n').slice(0, 2000);
+      processInfo.pendingErrorLines = [];
+      processInfo.lastError = message;
+      streamManager.publish(projectId, {
+        type: 'preview_error',
+        data: {
+          message,
+          severity: 'error',
+        },
+      });
+    };
+
     return (chunk: Buffer | string) => {
       const lines = chunk
         .toString()
         .split(/\r?\n/)
-        .filter((line) => line.trim().length);
-      lines.forEach((line) => {
+        .map((line) => stripAnsiCodes(line).trimEnd())
+        .filter((line) => line.trim().length > 0);
+
+      for (const line of lines) {
         processInfo.logs.push(line);
         if (processInfo.logs.length > LOG_LIMIT) {
           processInfo.logs.shift();
         }
-      });
+
+        if (isPreviewSuccessLine(line)) {
+          if (processInfo.errorFlushTimer) {
+            clearTimeout(processInfo.errorFlushTimer);
+            processInfo.errorFlushTimer = null;
+          }
+          processInfo.pendingErrorLines = [];
+          if (processInfo.lastError) {
+            processInfo.lastError = null;
+            streamManager.publish(projectId, {
+              type: 'preview_success',
+              data: {
+                message: line.trim(),
+                severity: 'info',
+              },
+            });
+          }
+          continue;
+        }
+
+        if (isPreviewErrorLine(line)) {
+          processInfo.pendingErrorLines.push(line.trim());
+          if (processInfo.pendingErrorLines.length > 20) {
+            processInfo.pendingErrorLines.shift();
+          }
+          if (processInfo.errorFlushTimer) {
+            clearTimeout(processInfo.errorFlushTimer);
+          }
+          processInfo.errorFlushTimer = setTimeout(flushPendingError, 350);
+        } else if (processInfo.pendingErrorLines.length > 0 && processInfo.pendingErrorLines.length < 12) {
+          // Capture contextual stack/code frame lines right after an error header
+          processInfo.pendingErrorLines.push(line);
+        }
+      }
     };
   }
 
@@ -749,6 +846,9 @@ class PreviewManager {
       await scaffoldBasicNextApp(projectPath, projectId);
     }
 
+    // Ensure the dev-only inspector & client error bridge is present for preview iframes
+    await ensurePreviewInspectorScript(projectPath);
+
     const previewBounds = resolvePreviewBounds();
     const preferredPort = await findAvailablePort(
       previewBounds.start,
@@ -770,10 +870,13 @@ class PreviewManager {
       url: initialUrl,
       status: 'starting',
       logs: [],
+      lastError: null,
+      pendingErrorLines: [],
+      errorFlushTimer: null,
       startedAt: new Date(),
     };
 
-    const log = this.getLogger(previewProcess);
+    const log = this.getLogger(projectId, previewProcess);
     const flushPendingLogs = () => {
       if (pendingLogs.length === 0) {
         return;
@@ -904,6 +1007,10 @@ class PreviewManager {
     });
 
     child.on('exit', (code, signal) => {
+      if (previewProcess.errorFlushTimer) {
+        clearTimeout(previewProcess.errorFlushTimer);
+        previewProcess.errorFlushTimer = null;
+      }
       previewProcess.status = code === 0 ? 'stopped' : 'error';
       this.processes.delete(projectId);
       updateProject(projectId, {
@@ -969,6 +1076,10 @@ class PreviewManager {
     }
 
     try {
+      if (processInfo.errorFlushTimer) {
+        clearTimeout(processInfo.errorFlushTimer);
+        processInfo.errorFlushTimer = null;
+      }
       processInfo.process?.kill('SIGTERM');
     } catch (error) {
       console.error('[PreviewManager] Failed to stop preview process:', error);
@@ -1007,12 +1118,35 @@ class PreviewManager {
     return processInfo ? [...processInfo.logs] : [];
   }
 
+  public getLastError(projectId: string): string | null {
+    const processInfo = this.processes.get(projectId);
+    return processInfo ? processInfo.lastError : null;
+  }
+
+  public clearError(projectId: string): void {
+    const processInfo = this.processes.get(projectId);
+    if (processInfo) {
+      processInfo.lastError = null;
+      processInfo.pendingErrorLines = [];
+    }
+  }
+
+  public clearLogs(projectId: string): void {
+    const processInfo = this.processes.get(projectId);
+    if (processInfo) {
+      processInfo.logs = [];
+      processInfo.lastError = null;
+      processInfo.pendingErrorLines = [];
+    }
+  }
+
   private toInfo(processInfo: PreviewProcess): PreviewInfo {
     return {
       port: processInfo.port,
       url: processInfo.url,
       status: processInfo.status,
       logs: [...processInfo.logs],
+      lastError: processInfo.lastError,
       pid: processInfo.process?.pid,
     };
   }

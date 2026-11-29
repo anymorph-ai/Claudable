@@ -24,6 +24,8 @@ import {
   markUserRequestAsFailed,
   markUserRequestAsRunning,
 } from '@/lib/services/user-requests';
+import { activeRunRegistry } from './run-registry';
+import { createAutoCheckpoint } from '@/lib/services/checkpoints';
 
 const AUTO_INSTRUCTIONS = `Act autonomously without waiting for confirmations.
 Use the built-in tools (edit, write_file, read_file, run_shell_command, glob) to modify files directly in the current workspace.
@@ -238,6 +240,19 @@ async function executeQwen(
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
+  const runHandle = activeRunRegistry.register(
+    projectId,
+    'qwen',
+    () => {
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+    },
+    requestId,
+  );
+
   let stdoutBuffer = '';
   let stderrBuffer = '';
   let hasSentStreaming = false;
@@ -287,10 +302,20 @@ async function executeQwen(
     });
   });
 
+  runHandle.unregister();
+
   const trimmedContent = stdoutBuffer.trim();
 
   if (hasSentStreaming && trimmedContent.length > 0) {
     emitStreamingUpdate(trimmedContent, { isFinal: true });
+  }
+
+  if (runHandle.isAborted()) {
+    publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
+    if (requestId) {
+      await markUserRequestAsCompleted(requestId);
+    }
+    return;
   }
 
   if (exitCode === 0) {
@@ -307,6 +332,14 @@ async function executeQwen(
         { id: streamingMessageId, isStreaming: false, isFinal: true, isOptimistic: false },
       );
     }
+
+    await createAutoCheckpoint({
+      projectId,
+      repoPath,
+      summary: instruction,
+      cliSource: 'qwen',
+      requestId,
+    });
 
     publishStatus(projectId, 'completed', requestId, 'Qwen execution completed successfully');
     if (requestId) {

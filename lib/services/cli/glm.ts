@@ -19,6 +19,8 @@ import {
   markUserRequestAsCompleted,
   markUserRequestAsFailed,
 } from '@/lib/services/user-requests';
+import { activeRunRegistry } from './run-registry';
+import { createAutoCheckpoint } from '@/lib/services/checkpoints';
 import {
   GLM_DEFAULT_MODEL,
   getGLMModelDisplayName,
@@ -392,6 +394,14 @@ async function executeGLM(
   };
 
   const glmEnv = buildGlmEnvironment(configuredApiKey);
+  const abortController = new AbortController();
+  const runHandle = activeRunRegistry.register(
+    projectId,
+    'glm',
+    () => abortController.abort(),
+    requestId,
+  );
+  let streamedTurnText = false;
 
   try {
     publishStatus(projectId, 'running', requestId);
@@ -405,6 +415,8 @@ async function executeGLM(
       settingSources: ['user'],
       permissionMode: 'bypassPermissions',
       allowDangerouslySkipPermissions: true,
+      includePartialMessages: true,
+      abortController,
       stderr: (data: string) => {
         const line = String(data).trimEnd();
         if (line) {
@@ -421,6 +433,7 @@ async function executeGLM(
     });
 
     for await (const message of response) {
+      if (runHandle.isAborted()) break;
       if (message.type === 'stream_event') {
         const event: Record<string, unknown> = (message as any).event ?? {};
         const eventType = typeof event.type === 'string' ? event.type : '';
@@ -429,6 +442,7 @@ async function executeGLM(
           case 'message_start': {
             accumulator.content = '';
             accumulator.isStreaming = false;
+            streamedTurnText = false;
             break;
           }
           case 'content_block_start': {
@@ -501,6 +515,7 @@ async function executeGLM(
                 { isStreaming: false, isFinal: true, isOptimistic: false },
               );
               accumulator.content = '';
+              streamedTurnText = true;
             }
             break;
           }
@@ -556,6 +571,7 @@ async function executeGLM(
           const blockType = typeof blockRecord.type === 'string' ? blockRecord.type : '';
 
           if (blockType === 'text') {
+            if (streamedTurnText) continue;
             const text = typeof blockRecord.text === 'string' ? blockRecord.text : '';
             if (text) {
               accumulator.content += text;
@@ -673,11 +689,35 @@ async function executeGLM(
       accumulator.content = '';
     }
 
+    if (runHandle.isAborted()) {
+      publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
+      if (requestId) {
+        await markUserRequestAsCompleted(requestId);
+      }
+      return;
+    }
+
+    await createAutoCheckpoint({
+      projectId,
+      repoPath,
+      summary: instruction,
+      cliSource: 'glm',
+      requestId,
+    });
+
     publishStatus(projectId, 'completed', requestId);
     if (requestId) {
       await markUserRequestAsCompleted(requestId);
     }
   } catch (error) {
+    if (runHandle.isAborted() || abortController.signal.aborted) {
+      publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
+      if (requestId) {
+        await markUserRequestAsCompleted(requestId);
+      }
+      return;
+    }
+
     const stderrTail = stderrBuffer.slice(-15).join('\n');
     let errorMessage =
       error instanceof Error
@@ -729,6 +769,8 @@ async function executeGLM(
     );
 
     throw error instanceof Error ? error : new Error(errorMessage);
+  } finally {
+    runHandle.unregister();
   }
 }
 

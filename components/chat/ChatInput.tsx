@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { SendHorizontal, MessageSquare, Image as ImageIcon, Wrench } from 'lucide-react';
+import { SendHorizontal, MessageSquare, Image as ImageIcon, Wrench, Square, Brain, X } from 'lucide-react';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
@@ -28,8 +28,18 @@ interface CliPickerOption {
   available: boolean;
 }
 
+export interface SelectedPreviewElement {
+  tag: string;
+  id?: string;
+  className?: string;
+  text?: string;
+  selector: string;
+  route?: string;
+}
+
 interface ChatInputProps {
   onSendMessage: (message: string, images?: UploadedImage[]) => void;
+  onStop?: () => void;
   disabled?: boolean;
   placeholder?: string;
   mode?: 'act' | 'chat';
@@ -46,10 +56,13 @@ interface ChatInputProps {
   onCliChange?: (cliId: string) => void;
   cliChangeDisabled?: boolean;
   isRunning?: boolean;
+  selectedElement?: SelectedPreviewElement | null;
+  onClearSelectedElement?: () => void;
 }
 
 export default function ChatInput({
   onSendMessage,
+  onStop,
   disabled = false,
   placeholder = "Ask Claudable...",
   mode = 'act',
@@ -65,7 +78,9 @@ export default function ChatInput({
   cliOptions = [],
   onCliChange,
   cliChangeDisabled = false,
-  isRunning = false
+  isRunning = false,
+  selectedElement = null,
+  onClearSelectedElement,
 }: ChatInputProps) {
   const [message, setMessage] = useState('');
   const [uploadedImages, setUploadedImages] = useState<UploadedImage[]>([]);
@@ -76,23 +91,7 @@ export default function ChatInput({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const submissionLockRef = useRef(false);
   const supportsImageUpload = preferredCli !== 'cursor' && preferredCli !== 'qwen' && preferredCli !== 'glm';
-
-  // Log CLI compatibility details
-  console.log('🔧 CLI Compatibility Check:', {
-    preferredCli,
-    supportsImageUpload,
-    projectId: projectId ? 'valid' : 'missing',
-    uploadButtonAvailable: supportsImageUpload && !!projectId
-  });
-
-  // Inform the user about the current state
-  if (supportsImageUpload && projectId) {
-    console.log('✅ Image upload is ready! Click the upload button or drag in a file.');
-  } else if (!supportsImageUpload) {
-    console.log('❌ The current CLI does not support image uploads. Please switch to Claude CLI.');
-  } else {
-    console.log('❌ Please select a project.');
-  }
+  const showThinkingToggle = preferredCli === 'claude' && typeof onThinkingModeChange === 'function';
 
   const modelOptionsForCli = useMemo(
     () => modelOptions.filter(option => option.cli === preferredCli),
@@ -520,6 +519,27 @@ export default function ChatInput({
           </div>
         </div>
 
+        {selectedElement && (
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-gray-100 border border-gray-200 text-xs text-gray-700">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-mono font-medium text-gray-900 shrink-0">&lt;{selectedElement.tag}&gt;</span>
+              <span className="truncate text-gray-600" title={selectedElement.selector}>
+                {selectedElement.text ? `"${selectedElement.text}"` : selectedElement.selector}
+              </span>
+            </div>
+            {onClearSelectedElement && (
+              <button
+                type="button"
+                onClick={onClearSelectedElement}
+                className="text-gray-400 hover:text-gray-700 shrink-0"
+                title="Clear selected element"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="relative">
           <textarea
             ref={textareaRef}
@@ -529,7 +549,7 @@ export default function ChatInput({
             className="w-full ring-offset-background placeholder:text-gray-500 focus-visible:outline-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50 resize-none text-[16px] leading-snug md:text-base bg-transparent focus:bg-transparent rounded-md p-2 text-gray-900 border border-gray-200 "
             id="chatinput"
             placeholder={placeholder}
-            disabled={disabled || isUploading || isSubmitting}
+            disabled={isUploading || isSubmitting}
             style={{ minHeight: '60px' }}
           />
           {isDragOver && projectId && supportsImageUpload && (
@@ -548,43 +568,74 @@ export default function ChatInput({
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center bg-gray-100 rounded-full p-0.5">
-            <button
-              type="button"
-              onClick={() => onModeChange?.('act')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ${
-                mode === 'act'
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-700 '
-              }`}
-              title="Act Mode: AI can modify code and create/delete files"
-            >
-              <Wrench className="h-3.5 w-3.5" />
-              <span>Act</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onModeChange?.('chat')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ${
-                mode === 'chat'
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-700 '
-              }`}
-              title="Chat Mode: AI provides answers without modifying code"
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span>Chat</span>
-            </button>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center bg-gray-100 rounded-full p-0.5">
+              <button
+                type="button"
+                onClick={() => onModeChange?.('act')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ${
+                  mode === 'act'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700 '
+                }`}
+                title="Act Mode: AI can modify code and create/delete files"
+              >
+                <Wrench className="h-3.5 w-3.5" />
+                <span>Act</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onModeChange?.('chat')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ${
+                  mode === 'chat'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700 '
+                }`}
+                title="Chat Mode: AI provides answers without modifying code"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span>Chat</span>
+              </button>
+            </div>
+
+            {showThinkingToggle && (
+              <button
+                type="button"
+                onClick={() => onThinkingModeChange?.(!thinkingMode)}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors border ${
+                  thinkingMode
+                    ? 'bg-gray-900 text-white border-gray-900'
+                    : 'bg-gray-100 text-gray-600 border-transparent hover:text-gray-900'
+                }`}
+                title="Extended Thinking: deeper reasoning for complex architecture & debugging"
+              >
+                <Brain className="h-3.5 w-3.5" />
+                <span>Think</span>
+              </button>
+            )}
           </div>
 
-          <button
-            id="chatinput-send-message-button"
-            type="submit"
-            className="flex size-8 items-center justify-center rounded-full bg-gray-900 text-white transition-all duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-50 hover:scale-110 disabled:hover:scale-100"
-            disabled={disabled || isSubmitting || isUploading || (!message.trim() && uploadedImages.length === 0) || isRunning}
-          >
-            <SendHorizontal className="h-4 w-4" />
-          </button>
+          {isRunning && onStop ? (
+            <button
+              id="chatinput-stop-message-button"
+              type="button"
+              onClick={onStop}
+              className="flex size-8 items-center justify-center rounded-full bg-gray-900 text-white transition-all duration-150 ease-out hover:bg-red-600"
+              title="Stop generation"
+              aria-label="Stop generation"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+            </button>
+          ) : (
+            <button
+              id="chatinput-send-message-button"
+              type="submit"
+              className="flex size-8 items-center justify-center rounded-full bg-gray-900 text-white transition-all duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-50 hover:scale-110 disabled:hover:scale-100"
+              disabled={disabled || isSubmitting || isUploading || (!message.trim() && uploadedImages.length === 0) || isRunning}
+            >
+              <SendHorizontal className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </div>
 

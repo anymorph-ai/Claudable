@@ -23,11 +23,12 @@ export async function GET(
   try {
     const { project_id } = await params;
     const { searchParams } = new URL(request.url);
-    const limit = parseInt(searchParams.get('limit') || '50');
-    const offset = parseInt(searchParams.get('offset') || '0');
+    const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '50', 10) || 50, 1), 500);
+    const offset = Math.max(parseInt(searchParams.get('offset') || '0', 10) || 0, 0);
+    const orderParam = searchParams.get('order') === 'latest' ? 'latest' : 'asc';
 
     const [messages, totalCount] = await Promise.all([
-      getMessagesByProjectId(project_id, limit, offset),
+      getMessagesByProjectId(project_id, limit, offset, orderParam),
       getMessagesCountByProjectId(project_id),
     ]);
     const serialized = serializeMessages(messages);

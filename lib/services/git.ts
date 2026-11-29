@@ -199,3 +199,183 @@ export function ensureGitRepository(repoPath: string) {
   }
   ensureGitignore(repoPath);
 }
+
+export function ensureDefaultGitIdentity(repoPath: string) {
+  let hasName = false;
+  let hasEmail = false;
+  try {
+    hasName = runGit(['config', 'user.name'], repoPath).length > 0;
+  } catch {
+    hasName = false;
+  }
+  try {
+    hasEmail = runGit(['config', 'user.email'], repoPath).length > 0;
+  } catch {
+    hasEmail = false;
+  }
+  if (!hasName) {
+    runGit(['config', '--local', 'user.name', 'Claudable'], repoPath);
+  }
+  if (!hasEmail) {
+    runGit(['config', '--local', 'user.email', 'claudable@local'], repoPath);
+  }
+}
+
+export function getHeadSha(repoPath: string): string | null {
+  try {
+    const sha = runGit(['rev-parse', 'HEAD'], repoPath);
+    return sha || null;
+  } catch {
+    return null;
+  }
+}
+
+export function hasWorkingTreeChanges(repoPath: string): boolean {
+  try {
+    const status = runGit(['status', '--porcelain'], repoPath);
+    return status.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export interface GitCommitSummary {
+  sha: string;
+  shortSha: string;
+  message: string;
+  authorName: string;
+  authorEmail: string;
+  committedAt: string;
+  filesChanged: string[];
+}
+
+export function getCommitChangedFiles(repoPath: string, sha: string): string[] {
+  if (!/^[0-9a-f]{7,40}$/i.test(sha)) {
+    return [];
+  }
+  try {
+    const output = runGit(
+      ['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', sha],
+      repoPath,
+    );
+    if (!output) return [];
+    return output
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 50);
+  } catch {
+    return [];
+  }
+}
+
+export function listGitCommits(repoPath: string, limit = 30): GitCommitSummary[] {
+  if (!fs.existsSync(path.join(repoPath, '.git'))) {
+    return [];
+  }
+  const boundedLimit = Math.min(Math.max(limit, 1), 100);
+  try {
+    const output = runGit(
+      ['log', `-n`, String(boundedLimit), '--format=%H%x1f%h%x1f%s%x1f%an%x1f%ae%x1f%aI'],
+      repoPath,
+    );
+    if (!output) return [];
+
+    return output
+      .split(/\r?\n/)
+      .filter((line) => line.trim().length > 0)
+      .map((line) => {
+        const [sha, shortSha, message, authorName, authorEmail, committedAt] = line.split('\x1f');
+        return {
+          sha: sha || '',
+          shortSha: shortSha || (sha ? sha.slice(0, 7) : ''),
+          message: message || 'Checkpoint',
+          authorName: authorName || 'Claudable',
+          authorEmail: authorEmail || 'claudable@local',
+          committedAt: committedAt || new Date().toISOString(),
+          filesChanged: sha ? getCommitChangedFiles(repoPath, sha) : [],
+        };
+      })
+      .filter((entry) => entry.sha.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+export function restoreToCommit(
+  repoPath: string,
+  targetSha: string,
+): {
+  restoredSha: string;
+  shortSha: string;
+  newHeadSha: string;
+  safetyCommitSha: string | null;
+} {
+  if (!/^[0-9a-f]{7,40}$/i.test(targetSha)) {
+    throw new GitError('Invalid commit SHA format');
+  }
+
+  ensureGitRepository(repoPath);
+  ensureDefaultGitIdentity(repoPath);
+
+  const resolvedTarget = runGit(['rev-parse', '--verify', `${targetSha}^{commit}`], repoPath);
+  const shortSha = resolvedTarget.slice(0, 7);
+
+  // Save any uncommitted local edits first so restore is completely non-destructive
+  let safetyCommitSha: string | null = null;
+  if (hasWorkingTreeChanges(repoPath)) {
+    const committed = commitAll(repoPath, `Auto-save before restoring ${shortSha}`);
+    if (committed) {
+      safetyCommitSha = getHeadSha(repoPath);
+    }
+  }
+
+  const headBeforeRestore = getHeadSha(repoPath);
+
+  // Remove files that were created after targetSha so restored tree matches targetSha cleanly
+  if (headBeforeRestore && headBeforeRestore !== resolvedTarget) {
+    const addedAfterTarget = runGit(
+      ['diff', '--name-only', '--diff-filter=A', resolvedTarget, headBeforeRestore],
+      repoPath,
+    );
+    const filesToRemove = addedAfterTarget
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    for (const relPath of filesToRemove) {
+      try {
+        runGit(['rm', '-f', '--ignore-unmatch', '--', relPath], repoPath);
+      } catch {
+        const abs = path.resolve(repoPath, relPath);
+        if (abs.startsWith(path.resolve(repoPath) + path.sep) && fs.existsSync(abs)) {
+          fs.rmSync(abs, { force: true });
+        }
+      }
+    }
+  }
+
+  // Restore all files from the target checkpoint commit
+  runGit(['checkout', resolvedTarget, '--', '.'], repoPath);
+
+  // Record restore as a new forward commit (linear, undoable history like Lovable)
+  const committedRestore = commitAll(repoPath, `Restore checkpoint ${shortSha}`);
+  const newHeadSha = getHeadSha(repoPath) ?? resolvedTarget;
+
+  // If tree was identical to HEAD, still succeed cleanly
+  if (!committedRestore && headBeforeRestore) {
+    return {
+      restoredSha: resolvedTarget,
+      shortSha,
+      newHeadSha: headBeforeRestore,
+      safetyCommitSha,
+    };
+  }
+
+  return {
+    restoredSha: resolvedTarget,
+    shortSha,
+    newHeadSha,
+    safetyCommitSha,
+  };
+}

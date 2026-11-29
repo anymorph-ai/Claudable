@@ -32,6 +32,8 @@ import {
   markUserRequestAsFailed,
 } from '@/lib/services/user-requests';
 import { serializeMessage, createRealtimeMessage } from '@/lib/serializers/chat';
+import { activeRunRegistry } from './run-registry';
+import { createAutoCheckpoint } from '@/lib/services/checkpoints';
 
 type CursorEvent = {
   type?: string;
@@ -556,6 +558,7 @@ type CursorRunResult =
     }
   | {
       success: false;
+      aborted?: boolean;
       exitCode: number | null;
       stderrLines: string[];
       detectedError?: CursorErrorKind;
@@ -727,7 +730,22 @@ ${instruction.trim()}`;
     });
 
     if (result.success) {
+      await createAutoCheckpoint({
+        projectId,
+        repoPath,
+        summary: instruction,
+        cliSource: 'cursor',
+        requestId,
+      });
       publishStatus(projectId, 'completed', requestId);
+      if (requestId) {
+        await markUserRequestAsCompleted(requestId);
+      }
+      return;
+    }
+
+    if (result.aborted) {
+      publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
       if (requestId) {
         await markUserRequestAsCompleted(requestId);
       }
@@ -781,6 +799,19 @@ async function runCursorOnce(params: {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+
+  const runHandle = activeRunRegistry.register(
+    projectId,
+    'cursor',
+    () => {
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+    },
+    requestId,
+  );
 
   const stderrLines: string[] = [];
   const assistantStreamer = createAssistantStreamer(projectId, requestId, {
@@ -891,7 +922,17 @@ async function runCursorOnce(params: {
     child.on('close', (code) => resolve(code));
   });
 
+  runHandle.unregister();
   await assistantStreamer.flush(true);
+
+  if (runHandle.isAborted()) {
+    return {
+      success: false,
+      aborted: true,
+      exitCode,
+      stderrLines,
+    };
+  }
 
   if (processError || exitCode === null || exitCode !== 0) {
     const inferredError =

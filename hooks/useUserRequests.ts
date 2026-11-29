@@ -42,6 +42,13 @@ export function useUserRequests({ projectId }: UseUserRequestsOptions) {
     }
   }, [setFromActiveSet]);
 
+  const clearActiveRequests = useCallback(() => {
+    activeRequestIdsRef.current.clear();
+    setActiveCount(0);
+    setHasActiveRequests(false);
+    previousActiveState.current = false;
+  }, []);
+
   // Track tab visibility state
   useEffect(() => {
     // Execute only on client side
@@ -124,8 +131,8 @@ export function useUserRequests({ projectId }: UseUserRequestsOptions) {
       return;
     }
 
-    // Determine polling interval based on active request status
-    const pollInterval = hasActiveRequests ? 500 : 5000; // 0.5s vs 5s
+    // Determine polling interval based on active request status (WebSocket/SSE drives real-time updates)
+    const pollInterval = hasActiveRequests ? 2500 : 15000; // 2.5s active fallback vs 15s idle fallback
 
     // Clean up existing polling
     if (intervalRef.current) {
@@ -196,6 +203,7 @@ export function useUserRequests({ projectId }: UseUserRequestsOptions) {
     createRequest,
     startRequest,
     completeRequest,
+    clearActiveRequests,
     // Legacy interface compatibility
     requests: [],
     activeRequests: [],
