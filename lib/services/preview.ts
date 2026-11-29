@@ -3,6 +3,7 @@
  */
 
 import { spawn, type ChildProcess } from 'child_process';
+import { createHash } from 'crypto';
 import path from 'path';
 import fs from 'fs/promises';
 import { findAvailablePort } from '@/lib/utils/ports';
@@ -167,6 +168,54 @@ async function readPackageJson(
     return JSON.parse(raw);
   } catch {
     return null;
+  }
+}
+
+const DEPS_HASH_FILENAME = '.claudable-deps-hash';
+
+export async function computeDependenciesHash(projectPath: string): Promise<string | null> {
+  const pkg = await readPackageJson(projectPath);
+  if (!pkg) return null;
+  const canonical = JSON.stringify({
+    dependencies: pkg.dependencies ?? {},
+    devDependencies: pkg.devDependencies ?? {},
+    peerDependencies: pkg.peerDependencies ?? {},
+    optionalDependencies: pkg.optionalDependencies ?? {},
+  });
+  return createHash('sha256').update(canonical).digest('hex');
+}
+
+async function depsNeedInstall(projectPath: string): Promise<{ needed: boolean; hash: string | null }> {
+  const nodeModulesPath = path.join(projectPath, 'node_modules');
+  const currentHash = await computeDependenciesHash(projectPath);
+  if (!(await directoryExists(nodeModulesPath))) {
+    return { needed: true, hash: currentHash };
+  }
+  if (!currentHash) {
+    return { needed: false, hash: null };
+  }
+  try {
+    const storedHash = (await fs.readFile(path.join(nodeModulesPath, DEPS_HASH_FILENAME), 'utf8')).trim();
+    if (storedHash === currentHash) {
+      return { needed: false, hash: currentHash };
+    }
+    return { needed: true, hash: currentHash };
+  } catch {
+    // Existing node_modules without our hash marker: record current hash without forcing a redundant install
+    await writeDependenciesHash(projectPath, currentHash);
+    return { needed: false, hash: currentHash };
+  }
+}
+
+async function writeDependenciesHash(projectPath: string, hash: string | null): Promise<void> {
+  if (!hash) return;
+  try {
+    const nodeModulesPath = path.join(projectPath, 'node_modules');
+    if (await directoryExists(nodeModulesPath)) {
+      await fs.writeFile(path.join(nodeModulesPath, DEPS_HASH_FILENAME), hash, 'utf8');
+    }
+  } catch {
+    // best-effort marker
   }
 }
 
@@ -747,7 +796,8 @@ class PreviewManager {
       await scaffoldBasicNextApp(projectPath, projectId);
     }
 
-    const hadNodeModules = await directoryExists(path.join(projectPath, 'node_modules'));
+    const initialDepState = await depsNeedInstall(projectPath);
+    let installedNow = false;
 
     const collectFromChunk = (chunk: Buffer | string) => {
       chunk
@@ -761,13 +811,15 @@ class PreviewManager {
     const runInstall = async () => {
       const installPromise = (async () => {
         try {
-          const hasNodeModules = await directoryExists(path.join(projectPath, 'node_modules'));
-          if (!hasNodeModules) {
+          const check = await depsNeedInstall(projectPath);
+          if (check.needed) {
             await runInstallWithPreferredManager(
               projectPath,
               { ...process.env },
               collectFromChunk
             );
+            await writeDependenciesHash(projectPath, check.hash);
+            installedNow = true;
           }
         } finally {
           this.installing.delete(projectId);
@@ -786,13 +838,42 @@ class PreviewManager {
       await runInstall();
     }
 
-    if (hadNodeModules) {
-      record('Dependencies already installed. Skipped install command.');
+    if (!initialDepState.needed && !installedNow) {
+      record('Dependencies already up to date. Skipped install command.');
     } else {
       record('Dependency installation completed.');
     }
 
     return { logs };
+  }
+
+  public async syncDependenciesIfNeeded(projectId: string): Promise<{ synced: boolean }> {
+    const project = await getProjectById(projectId);
+    if (!project) return { synced: false };
+    const projectPath = resolveProjectDir(projectId, project.repoPath);
+    const check = await depsNeedInstall(projectPath);
+    if (!check.needed) {
+      return { synced: false };
+    }
+
+    streamManager.publish(projectId, {
+      type: 'status',
+      data: {
+        status: 'installing_dependencies',
+        message: 'Installing updated package.json dependencies...',
+      },
+    });
+
+    await this.installDependencies(projectId);
+
+    streamManager.publish(projectId, {
+      type: 'preview_success',
+      data: {
+        message: 'Dependencies updated successfully',
+        severity: 'info',
+      },
+    });
+    return { synced: true };
   }
 
   public async start(projectId: string): Promise<PreviewInfo> {
@@ -888,8 +969,8 @@ class PreviewManager {
 
     // Ensure dependencies with the same per-project lock used by installDependencies
     const ensureWithLock = async () => {
-      // If node_modules exists, skip
-      if (await directoryExists(path.join(projectPath, 'node_modules'))) {
+      const initialCheck = await depsNeedInstall(projectPath);
+      if (!initialCheck.needed) {
         return;
       }
       const existing = this.installing.get(projectId);
@@ -900,9 +981,10 @@ class PreviewManager {
       }
       const installPromise = (async () => {
         try {
-          // Double-check just before install
-          if (!(await directoryExists(path.join(projectPath, 'node_modules')))) {
+          const recheck = await depsNeedInstall(projectPath);
+          if (recheck.needed) {
             await runInstallWithPreferredManager(projectPath, env, log);
+            await writeDependenciesHash(projectPath, recheck.hash);
           }
         } finally {
           this.installing.delete(projectId);

@@ -4,11 +4,13 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { FaCog, FaRobot, FaLock, FaPlug } from 'react-icons/fa';
+import { BookOpen } from 'lucide-react';
 import { SettingsModal } from './SettingsModal';
 import { GeneralSettings } from './GeneralSettings';
 import { AIAssistantSettings } from './AIAssistantSettings';
 import { EnvironmentSettings } from './EnvironmentSettings';
 import { ServiceSettings } from './ServiceSettings';
+import { KnowledgeSettings } from './KnowledgeSettings';
 import GlobalSettings from './GlobalSettings';
 
 interface ProjectSettingsProps {
@@ -21,7 +23,7 @@ interface ProjectSettingsProps {
   onProjectUpdated?: (update: { name: string; description?: string | null }) => void;
 }
 
-type SettingsTab = 'general' | 'ai-assistant' | 'environment' | 'services';
+type SettingsTab = 'general' | 'knowledge' | 'ai-assistant' | 'environment' | 'services';
 
 export function ProjectSettings({
   isOpen,
@@ -41,6 +43,12 @@ export function ProjectSettings({
           id: 'general' as SettingsTab,
           label: 'General',
           icon: <span className="w-4 h-4 inline-flex"><FaCog /></span>,
+          hidden: !isProjectScoped,
+        },
+        {
+          id: 'knowledge' as SettingsTab,
+          label: 'Knowledge',
+          icon: <span className="w-4 h-4 inline-flex"><BookOpen className="w-4 h-4" /></span>,
           hidden: !isProjectScoped,
         },
         {
@@ -129,6 +137,10 @@ export function ProjectSettings({
               projectDescription={projectDescription ?? ''}
               onProjectUpdated={onProjectUpdated}
             />
+          )}
+
+          {activeTab === 'knowledge' && isProjectScoped && (
+            <KnowledgeSettings projectId={projectId} />
           )}
           
           {activeTab === 'ai-assistant' && (

@@ -320,9 +320,15 @@ function resolvePort(preferredPort) {
 
   console.log(\`🚀 Starting Next.js dev server on \${url}\`);
 
+  const useTurbopack = process.env.CLAUDABLE_DISABLE_TURBOPACK !== '1';
+  const nextDevArgs = ['next', 'dev', '--port', String(port)];
+  if (useTurbopack && !passthrough.includes('--turbopack') && !passthrough.includes('--no-turbopack')) {
+    nextDevArgs.push('--turbopack');
+  }
+
   const child = spawn(
     'npx',
-    ['next', 'dev', '--port', String(port), ...passthrough],
+    [...nextDevArgs, ...passthrough],
     {
       cwd: projectRoot,
       stdio: 'inherit',

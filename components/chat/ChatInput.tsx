@@ -90,6 +90,9 @@ export default function ChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const submissionLockRef = useRef(false);
+  const promptHistoryRef = useRef<string[]>([]);
+  const historyIndexRef = useRef<number>(-1);
+  const draftBeforeHistoryRef = useRef<string>('');
   const supportsImageUpload = preferredCli !== 'cursor' && preferredCli !== 'qwen' && preferredCli !== 'glm';
   const showThinkingToggle = preferredCli === 'claude' && typeof onThinkingModeChange === 'function';
 
@@ -127,8 +130,18 @@ export default function ChatInput({
     submissionLockRef.current = true;
 
     try {
+      const trimmedMessage = message.trim();
+      if (trimmedMessage) {
+        const hist = promptHistoryRef.current;
+        if (hist[hist.length - 1] !== trimmedMessage) {
+          hist.push(trimmedMessage);
+          if (hist.length > 50) hist.shift();
+        }
+      }
+      historyIndexRef.current = -1;
+      draftBeforeHistoryRef.current = '';
       // Send message and images separately - unified_manager will add image references
-      onSendMessage(message.trim(), uploadedImages);
+      onSendMessage(trimmedMessage, uploadedImages);
       setMessage('');
       setUploadedImages([]);
       if (textareaRef.current) {
@@ -144,11 +157,40 @@ export default function ChatInput({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && (!e.shiftKey || e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       // Check all locks before submitting
       if (!isSubmitting && !disabled && !isUploading && !isRunning && !submissionLockRef.current && (message.trim() || uploadedImages.length > 0)) {
         handleSubmit();
+      }
+      return;
+    }
+
+    // Terminal/Lovable-style prompt history navigation with ArrowUp / ArrowDown
+    const history = promptHistoryRef.current;
+    if (history.length === 0) return;
+
+    const el = e.currentTarget;
+    const isAtStart = el.selectionStart === 0 && el.selectionEnd === 0;
+    const isAtEnd = el.selectionStart === message.length && el.selectionEnd === message.length;
+
+    if (e.key === 'ArrowUp' && isAtStart && !message.includes('\n')) {
+      e.preventDefault();
+      if (historyIndexRef.current === -1) {
+        draftBeforeHistoryRef.current = message;
+        historyIndexRef.current = history.length - 1;
+      } else if (historyIndexRef.current > 0) {
+        historyIndexRef.current -= 1;
+      }
+      setMessage(history[historyIndexRef.current] ?? '');
+    } else if (e.key === 'ArrowDown' && isAtEnd && historyIndexRef.current !== -1) {
+      e.preventDefault();
+      if (historyIndexRef.current < history.length - 1) {
+        historyIndexRef.current += 1;
+        setMessage(history[historyIndexRef.current] ?? '');
+      } else {
+        historyIndexRef.current = -1;
+        setMessage(draftBeforeHistoryRef.current);
       }
     }
   };

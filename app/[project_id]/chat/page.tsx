@@ -5,11 +5,10 @@ import { MotionDiv, MotionH3, MotionP, MotionButton } from '@/lib/motion';
 import { useRouter, useSearchParams, useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { FaCode, FaDesktop, FaMobileAlt, FaPlay, FaStop, FaSync, FaCog, FaRocket, FaFolder, FaFolderOpen, FaFile, FaFileCode, FaCss3Alt, FaHtml5, FaJs, FaReact, FaPython, FaDocker, FaGitAlt, FaMarkdown, FaDatabase, FaPhp, FaJava, FaRust, FaVuejs, FaLock, FaHome, FaChevronUp, FaChevronRight, FaChevronDown, FaArrowLeft, FaArrowRight, FaRedo } from 'react-icons/fa';
-import { Tablet, History, Terminal, Download, ExternalLink, MousePointer, FilePlus, FolderPlus, Trash2, Search, Wrench } from 'lucide-react';
+import { Tablet, History, Terminal, Download, ExternalLink, MousePointer, FilePlus, FolderPlus, Trash2, Search, Wrench, CheckCircle2, AlertCircle, FileDiff, X } from 'lucide-react';
 import { SiTypescript, SiGo, SiRuby, SiSvelte, SiJson, SiYaml, SiCplusplus } from 'react-icons/si';
 import { VscJson } from 'react-icons/vsc';
 import ChatLog from '@/components/chat/ChatLog';
-import { ProjectSettings } from '@/components/settings/ProjectSettings';
 import ChatInput, { type SelectedPreviewElement } from '@/components/chat/ChatInput';
 import { ChatErrorBoundary } from '@/components/ErrorBoundary';
 import { useUserRequests } from '@/hooks/useUserRequests';
@@ -28,7 +27,10 @@ import {
   type ActiveModelOption,
 } from '@/lib/utils/cliOptions';
 
-// No longer loading ProjectSettings (managed by global settings on main page)
+const ProjectSettings = dynamic(
+  () => import('@/components/settings/ProjectSettings').then((m) => m.ProjectSettings),
+  { ssr: false }
+);
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
@@ -235,6 +237,10 @@ export default function ChatPage() {
   const [saveFeedback, setSaveFeedback] = useState<'idle' | 'success' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<string>('');
+  const [openTabs, setOpenTabs] = useState<string[]>([]);
+  const [dirtyTabs, setDirtyTabs] = useState<Set<string>>(new Set());
+  const tabDraftsRef = useRef<Map<string, { saved: string; edited: string }>>(new Map());
+  const fileSearchInputRef = useRef<HTMLInputElement>(null);
   const [currentPath, setCurrentPath] = useState<string>('.');
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set(['']));
   const [folderContents, setFolderContents] = useState<Map<string, Entry[]>>(new Map());
@@ -283,6 +289,22 @@ export default function ChatPage() {
   const [historyHeadSha, setHistoryHeadSha] = useState<string | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [restoringSha, setRestoringSha] = useState<string | null>(null);
+  const [expandedDiffSha, setExpandedDiffSha] = useState<string | null>(null);
+  const [checkpointDiffs, setCheckpointDiffs] = useState<
+    Record<string, { diff: string; truncated: boolean; loading?: boolean; error?: string }>
+  >({});
+  const [isCheckingTypes, setIsCheckingTypes] = useState(false);
+  const [typeCheckResult, setTypeCheckResult] = useState<{
+    ok: boolean;
+    timedOut?: boolean;
+    errorCount: number;
+    errors: Array<{ file: string; line: number; column: number; code: string; message: string }>;
+    rawOutput?: string;
+    durationMs: number;
+  } | null>(null);
+  const [showTypeCheckDrawer, setShowTypeCheckDrawer] = useState(false);
+  const [autoFixPreviewErrors, setAutoFixPreviewErrors] = useState(false);
+  const autoFixAttemptsRef = useRef<{ signature: string; count: number }>({ signature: '', count: 0 });
   const [fileSearchQuery, setFileSearchQuery] = useState('');
   const [fileSearchMatches, setFileSearchMatches] = useState<
     Array<{ path: string; matchType: 'path' | 'content'; lineNumber?: number; preview?: string }>
@@ -1035,18 +1057,33 @@ const persistProjectPreferences = useCallback(
 
   const openFile = useCallback(async (path: string) => {
     try {
-      if (hasUnsavedChanges && path !== selectedFile) {
-        const shouldDiscard =
-          typeof window !== 'undefined'
-            ? window.confirm('You have unsaved changes. Discard them and open the new file?')
-            : true;
-        if (!shouldDiscard) {
-          return;
-        }
+      // Persist current tab's draft in memory before switching (zero-friction multi-tab editing)
+      if (selectedFile && selectedFile !== path) {
+        const currentEdited = editedContentRef.current;
+        tabDraftsRef.current.set(selectedFile, { saved: content, edited: currentEdited });
+        setDirtyTabs((prev) => {
+          const next = new Set(prev);
+          if (currentEdited !== content) next.add(selectedFile);
+          else next.delete(selectedFile);
+          return next;
+        });
       }
 
+      setOpenTabs((prev) => (prev.includes(path) ? prev : [...prev, path]));
       setSaveFeedback('idle');
       setSaveError(null);
+
+      // Instant switch if this tab is already cached in memory
+      const cached = tabDraftsRef.current.get(path);
+      if (cached) {
+        setContent(cached.saved);
+        setEditedContent(cached.edited);
+        editedContentRef.current = cached.edited;
+        setHasUnsavedChanges(cached.edited !== cached.saved);
+        setSelectedFile(path);
+        setIsFileUpdating(false);
+        return;
+      }
 
       const r = await fetch(`${API_BASE}/api/repo/${projectId}/file?path=${encodeURIComponent(path)}`);
       
@@ -1063,6 +1100,7 @@ const persistProjectPreferences = useCallback(
       
       const data = await r.json();
       const fileContent = typeof data?.content === 'string' ? data.content : '';
+      tabDraftsRef.current.set(path, { saved: fileContent, edited: fileContent });
       setContent(fileContent);
       setEditedContent(fileContent);
       editedContentRef.current = fileContent;
@@ -1092,7 +1130,60 @@ const persistProjectPreferences = useCallback(
       setHasUnsavedChanges(false);
       setSelectedFile(path);
     }
-  }, [projectId, hasUnsavedChanges, selectedFile]);
+  }, [projectId, selectedFile, content]);
+
+  const closeTab = useCallback((tabPath: string) => {
+    const isDirty = tabPath === selectedFile ? hasUnsavedChanges : dirtyTabs.has(tabPath);
+    if (isDirty) {
+      const confirmClose =
+        typeof window !== 'undefined'
+          ? window.confirm(`"${tabPath.split('/').pop()}" has unsaved changes. Close without saving?`)
+          : true;
+      if (!confirmClose) {
+        return;
+      }
+    }
+
+    tabDraftsRef.current.delete(tabPath);
+    setDirtyTabs((prev) => {
+      if (!prev.has(tabPath)) return prev;
+      const next = new Set(prev);
+      next.delete(tabPath);
+      return next;
+    });
+
+    const currentIndex = openTabs.indexOf(tabPath);
+    const remainingTabs = openTabs.filter((p) => p !== tabPath);
+    setOpenTabs(remainingTabs);
+
+    if (tabPath === selectedFile) {
+      const nextTab = remainingTabs[Math.min(currentIndex, remainingTabs.length - 1)] || '';
+      if (nextTab) {
+        const cached = tabDraftsRef.current.get(nextTab);
+        if (cached) {
+          setSelectedFile(nextTab);
+          setContent(cached.saved);
+          setEditedContent(cached.edited);
+          editedContentRef.current = cached.edited;
+          setHasUnsavedChanges(cached.edited !== cached.saved);
+          setSaveFeedback('idle');
+          setSaveError(null);
+          setIsFileUpdating(false);
+        } else {
+          void openFile(nextTab);
+        }
+      } else {
+        setSelectedFile('');
+        setContent('');
+        setEditedContent('');
+        editedContentRef.current = '';
+        setHasUnsavedChanges(false);
+        setSaveFeedback('idle');
+        setSaveError(null);
+        setIsFileUpdating(false);
+      }
+    }
+  }, [selectedFile, hasUnsavedChanges, dirtyTabs, openTabs, openFile]);
 
   // Reload currently selected file
   const reloadCurrentFile = useCallback(async () => {
@@ -1103,6 +1194,7 @@ const persistProjectPreferences = useCallback(
           const data = await r.json();
           const newContent = data.content || '';
           if (newContent !== content) {
+            tabDraftsRef.current.set(selectedFile, { saved: newContent, edited: newContent });
             setIsFileUpdating(true);
             setContent(newContent);
             setEditedContent(newContent);
@@ -1169,13 +1261,24 @@ const persistProjectPreferences = useCallback(
     const value = event.target.value;
     setEditedContent(value);
     editedContentRef.current = value;
-    setHasUnsavedChanges(value !== content);
+    const dirty = value !== content;
+    setHasUnsavedChanges(dirty);
+    if (selectedFile) {
+      tabDraftsRef.current.set(selectedFile, { saved: content, edited: value });
+      setDirtyTabs((prev) => {
+        if (dirty === prev.has(selectedFile)) return prev;
+        const next = new Set(prev);
+        if (dirty) next.add(selectedFile);
+        else next.delete(selectedFile);
+        return next;
+      });
+    }
     setSaveFeedback('idle');
     setSaveError(null);
     if (isFileUpdating) {
       setIsFileUpdating(false);
     }
-  }, [content, isFileUpdating]);
+  }, [content, isFileUpdating, selectedFile]);
 
   const handleEditorScroll = useCallback((event: UIEvent<HTMLTextAreaElement>) => {
     const { scrollTop, scrollLeft } = event.currentTarget;
@@ -1221,9 +1324,16 @@ const persistProjectPreferences = useCallback(
 
       setContent(contentToSave);
       setSaveFeedback('success');
+      tabDraftsRef.current.set(selectedFile, { saved: contentToSave, edited: editedContentRef.current });
 
       if (editedContentRef.current === contentToSave) {
         setHasUnsavedChanges(false);
+        setDirtyTabs((prev) => {
+          if (!prev.has(selectedFile)) return prev;
+          const next = new Set(prev);
+          next.delete(selectedFile);
+          return next;
+        });
         setIsFileUpdating(true);
         setTimeout(() => setIsFileUpdating(false), 800);
       }
@@ -1256,7 +1366,18 @@ const persistProjectPreferences = useCallback(
 
       setEditedContent(newValue);
       editedContentRef.current = newValue;
-      setHasUnsavedChanges(newValue !== content);
+      const dirty = newValue !== content;
+      setHasUnsavedChanges(dirty);
+      if (selectedFile) {
+        tabDraftsRef.current.set(selectedFile, { saved: content, edited: newValue });
+        setDirtyTabs((prev) => {
+          if (dirty === prev.has(selectedFile)) return prev;
+          const next = new Set(prev);
+          if (dirty) next.add(selectedFile);
+          else next.delete(selectedFile);
+          return next;
+        });
+      }
       setSaveFeedback('idle');
       setSaveError(null);
       if (isFileUpdating) {
@@ -1276,7 +1397,7 @@ const persistProjectPreferences = useCallback(
         }
       });
     }
-  }, [handleSaveFile, editedContent, content, isFileUpdating]);
+  }, [handleSaveFile, editedContent, content, isFileUpdating, selectedFile]);
 
   useEffect(() => {
     if (saveFeedback === 'success') {
@@ -2230,6 +2351,10 @@ const persistProjectPreferences = useCallback(
         const err = await response.json().catch(() => ({}));
         throw new Error(err?.error || 'Restore failed');
       }
+      tabDraftsRef.current.clear();
+      setDirtyTabs(new Set());
+      setCheckpointDiffs({});
+      setExpandedDiffSha(null);
       await Promise.all([loadTree('.'), loadHistory()]);
       if (selectedFile) {
         await reloadCurrentFile();
@@ -2243,6 +2368,90 @@ const persistProjectPreferences = useCallback(
       setRestoringSha(null);
     }
   }, [projectId, restoringSha, loadTree, loadHistory, selectedFile, reloadCurrentFile, refreshPreview]);
+
+  // Toggle inline unified diff for a checkpoint commit
+  const handleToggleCheckpointDiff = useCallback(async (sha: string) => {
+    if (expandedDiffSha === sha) {
+      setExpandedDiffSha(null);
+      return;
+    }
+    setExpandedDiffSha(sha);
+    if (checkpointDiffs[sha] && !checkpointDiffs[sha].error) {
+      return;
+    }
+    setCheckpointDiffs((prev) => ({
+      ...prev,
+      [sha]: { diff: '', truncated: false, loading: true },
+    }));
+    try {
+      const response = await fetch(`${API_BASE}/api/projects/${projectId}/history/${encodeURIComponent(sha)}/diff`, {
+        cache: 'no-store',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data?.error || 'Failed to load diff');
+      }
+      setCheckpointDiffs((prev) => ({
+        ...prev,
+        [sha]: {
+          diff: typeof data?.diff === 'string' ? data.diff : '',
+          truncated: Boolean(data?.truncated),
+          loading: false,
+        },
+      }));
+    } catch (error) {
+      setCheckpointDiffs((prev) => ({
+        ...prev,
+        [sha]: {
+          diff: '',
+          truncated: false,
+          loading: false,
+          error: error instanceof Error ? error.message : 'Failed to load diff',
+        },
+      }));
+    }
+  }, [expandedDiffSha, checkpointDiffs, projectId]);
+
+  // One-click TypeScript check across project files
+  const handleRunTypeCheck = useCallback(async () => {
+    if (!projectId || isCheckingTypes) return;
+    setIsCheckingTypes(true);
+    setShowTypeCheckDrawer(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/projects/${projectId}/check`, {
+        method: 'POST',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data?.error || 'Type check failed');
+      }
+      setTypeCheckResult({
+        ok: Boolean(data?.ok),
+        timedOut: Boolean(data?.timedOut),
+        errorCount: typeof data?.errorCount === 'number' ? data.errorCount : 0,
+        errors: Array.isArray(data?.errors) ? data.errors : [],
+        rawOutput: typeof data?.rawOutput === 'string' ? data.rawOutput : '',
+        durationMs: typeof data?.durationMs === 'number' ? data.durationMs : 0,
+      });
+    } catch (error) {
+      setTypeCheckResult({
+        ok: false,
+        errorCount: 1,
+        errors: [
+          {
+            file: '',
+            line: 0,
+            column: 0,
+            code: 'CHECK_ERROR',
+            message: error instanceof Error ? error.message : 'Type check failed',
+          },
+        ],
+        durationMs: 0,
+      });
+    } finally {
+      setIsCheckingTypes(false);
+    }
+  }, [projectId, isCheckingTypes]);
 
   // Load preview dev-server logs
   const loadPreviewLogs = useCallback(async () => {
@@ -2295,6 +2504,60 @@ const persistProjectPreferences = useCallback(
     setPreviewError(null);
     await runActRef.current(fixPrompt);
   }, [previewError, previewLogs, isRunning, hasActiveRequests]);
+
+  const handleFixTypeErrorsWithAI = useCallback(async () => {
+    if (!typeCheckResult || typeCheckResult.ok || isRunning || hasActiveRequests) return;
+    const lines = typeCheckResult.errors.slice(0, 20).map((err) =>
+      err.file ? `${err.file}:${err.line}:${err.column} - error ${err.code}: ${err.message}` : err.message
+    );
+    const fixPrompt = [
+      `Please fix the following ${typeCheckResult.errorCount} TypeScript error(s) in this project:`,
+      '',
+      '```',
+      lines.join('\n') || typeCheckResult.rawOutput || 'TypeScript check failed',
+      '```',
+      '',
+      'Fix all type errors cleanly so `tsc --noEmit` passes with zero errors.',
+    ].join('\n');
+    await runActRef.current(fixPrompt);
+  }, [typeCheckResult, isRunning, hasActiveRequests]);
+
+  // Opt-in Auto-Fix loop for preview runtime/compile errors (strictly capped at 2 attempts per error signature)
+  useEffect(() => {
+    if (!autoFixPreviewErrors || !previewError || isRunning || hasActiveRequests) {
+      return;
+    }
+    const signature = previewError.split('\n')[0].trim().slice(0, 180);
+    if (!signature) return;
+    const prev = autoFixAttemptsRef.current;
+    if (prev.signature === signature && prev.count >= 2) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      autoFixAttemptsRef.current = {
+        signature,
+        count: prev.signature === signature ? prev.count + 1 : 1,
+      };
+      void handleFixPreviewErrorWithAI();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [autoFixPreviewErrors, previewError, isRunning, hasActiveRequests, handleFixPreviewErrorWithAI]);
+
+  // Global Cmd+P / Ctrl+P quick file search shortcut
+  useEffect(() => {
+    const handleGlobalKeyDown = (event: globalThis.KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'p') {
+        event.preventDefault();
+        setShowPreview(false);
+        requestAnimationFrame(() => {
+          fileSearchInputRef.current?.focus();
+          fileSearchInputRef.current?.select();
+        });
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
 
   // Toggle Lovable-style visual element picker inside preview iframe
   const toggleInspectorMode = useCallback(() => {
@@ -2391,6 +2654,24 @@ const persistProjectPreferences = useCallback(
         const err = await response.json().catch(() => ({}));
         throw new Error(err?.error || 'Failed to delete entry');
       }
+      // Remove deleted files/folders from open tabs & draft cache
+      Array.from(tabDraftsRef.current.keys()).forEach((tabKey) => {
+        if (tabKey === entryPath || tabKey.startsWith(`${entryPath}/`)) {
+          tabDraftsRef.current.delete(tabKey);
+        }
+      });
+      setDirtyTabs((prev) => {
+        const next = new Set(prev);
+        prev.forEach((tabKey) => {
+          if (tabKey === entryPath || tabKey.startsWith(`${entryPath}/`)) {
+            next.delete(tabKey);
+          }
+        });
+        return next;
+      });
+      setOpenTabs((prev) =>
+        prev.filter((tabKey) => tabKey !== entryPath && !tabKey.startsWith(`${entryPath}/`))
+      );
       if (selectedFile === entryPath || selectedFile.startsWith(`${entryPath}/`)) {
         setSelectedFile('');
         setContent('');
@@ -2443,7 +2724,12 @@ const persistProjectPreferences = useCallback(
       if (!previewUrl && !isStartingPreview) {
         start();
       } else if (previousActiveState.current) {
-        // AI just finished a turn: refresh tree, open file, preview, and history
+        // AI just finished a turn: invalidate clean tab cache and refresh tree, open file, preview, and history
+        Array.from(tabDraftsRef.current.entries()).forEach(([tabPath, draft]) => {
+          if (draft.saved === draft.edited) {
+            tabDraftsRef.current.delete(tabPath);
+          }
+        });
         void loadTree('.');
         if (selectedFile && !hasUnsavedChanges) {
           void reloadCurrentFile();
@@ -2678,6 +2964,7 @@ const persistProjectPreferences = useCallback(
                 }}
                 onPreviewSuccess={() => {
                   setPreviewError(null);
+                  autoFixAttemptsRef.current = { signature: '', count: 0 };
                 }}
                 onCheckpointEvent={() => {
                   if (showHistoryPanel) {
@@ -2752,6 +3039,38 @@ const persistProjectPreferences = useCallback(
                     </button>
                   </div>
                   
+                  {/* Code View Quick TypeScript Check */}
+                  {!showPreview && (
+                    <button
+                      type="button"
+                      onClick={handleRunTypeCheck}
+                      disabled={isCheckingTypes}
+                      className={`h-9 px-3 flex items-center gap-1.5 rounded-lg text-xs font-medium transition-colors ${
+                        typeCheckResult && !typeCheckResult.ok
+                          ? 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100'
+                          : typeCheckResult && typeCheckResult.ok
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                            : 'bg-gray-100 text-gray-700 hover:text-gray-900 hover:bg-gray-200'
+                      } disabled:opacity-60`}
+                      title="Run TypeScript type check (tsc --noEmit)"
+                    >
+                      {typeCheckResult && !typeCheckResult.ok ? (
+                        <AlertCircle size={14} />
+                      ) : (
+                        <CheckCircle2 size={14} />
+                      )}
+                      <span>
+                        {isCheckingTypes
+                          ? 'Checking…'
+                          : typeCheckResult
+                            ? typeCheckResult.ok
+                              ? 'Type Check OK'
+                              : `${typeCheckResult.errorCount} Type Error${typeCheckResult.errorCount > 1 ? 's' : ''}`
+                            : 'Type Check'}
+                      </span>
+                    </button>
+                  )}
+
                   {/* Center Controls */}
                   {showPreview && previewUrl && (
                     <div className="flex items-center gap-3">
@@ -2897,7 +3216,7 @@ const persistProjectPreferences = useCallback(
                     </button>
 
                     {showHistoryPanel && (
-                      <div className="absolute right-0 mt-2 w-80 max-h-[420px] flex flex-col bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden">
+                      <div className={`absolute right-0 mt-2 ${expandedDiffSha ? 'w-[440px]' : 'w-80'} max-h-[460px] flex flex-col bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden transition-[width] duration-150`}>
                         <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between bg-gray-50">
                           <div>
                             <h3 className="text-sm font-semibold text-gray-900">Version History</h3>
@@ -2921,34 +3240,87 @@ const persistProjectPreferences = useCallback(
                           ) : (
                             checkpoints.map((cp) => {
                               const isCurrent = cp.sha === historyHeadSha;
+                              const isDiffOpen = expandedDiffSha === cp.sha;
+                              const diffEntry = checkpointDiffs[cp.sha];
                               return (
-                                <div key={cp.sha} className="px-4 py-2.5 hover:bg-gray-50 flex items-start justify-between gap-2">
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="font-mono text-[11px] text-gray-500">{cp.shortSha}</span>
-                                      {isCurrent && (
-                                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">
-                                          Current
-                                        </span>
+                                <div key={cp.sha} className="px-4 py-2.5 hover:bg-gray-50">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="font-mono text-[11px] text-gray-500">{cp.shortSha}</span>
+                                        {isCurrent && (
+                                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">
+                                            Current
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-xs text-gray-900 font-medium truncate mt-0.5" title={cp.message}>
+                                        {cp.message}
+                                      </p>
+                                      <p className="text-[11px] text-gray-500 mt-0.5">
+                                        {new Date(cp.committedAt).toLocaleString()}
+                                        {cp.filesChanged.length > 0 ? ` • ${cp.filesChanged.length} file${cp.filesChanged.length > 1 ? 's' : ''}` : ''}
+                                      </p>
+                                    </div>
+                                    <div className="shrink-0 flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleToggleCheckpointDiff(cp.sha)}
+                                        className={`px-2 py-1 text-xs font-medium rounded-lg border transition-colors flex items-center gap-1 ${
+                                          isDiffOpen
+                                            ? 'border-gray-900 bg-gray-900 text-white'
+                                            : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100'
+                                        }`}
+                                        title="View git diff for this checkpoint"
+                                      >
+                                        <FileDiff size={11} />
+                                        Diff
+                                      </button>
+                                      {!isCurrent && (
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(restoringSha)}
+                                          onClick={() => handleRestoreCheckpoint(cp.sha, cp.shortSha)}
+                                          className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                                        >
+                                          {restoringSha === cp.sha ? '…' : 'Restore'}
+                                        </button>
                                       )}
                                     </div>
-                                    <p className="text-xs text-gray-900 font-medium truncate mt-0.5" title={cp.message}>
-                                      {cp.message}
-                                    </p>
-                                    <p className="text-[11px] text-gray-500 mt-0.5">
-                                      {new Date(cp.committedAt).toLocaleString()}
-                                      {cp.filesChanged.length > 0 ? ` • ${cp.filesChanged.length} file${cp.filesChanged.length > 1 ? 's' : ''}` : ''}
-                                    </p>
                                   </div>
-                                  {!isCurrent && (
-                                    <button
-                                      type="button"
-                                      disabled={Boolean(restoringSha)}
-                                      onClick={() => handleRestoreCheckpoint(cp.sha, cp.shortSha)}
-                                      className="shrink-0 px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-                                    >
-                                      {restoringSha === cp.sha ? '…' : 'Restore'}
-                                    </button>
+                                  {isDiffOpen && (
+                                    <div className="mt-2 rounded-lg border border-gray-200 bg-gray-50 overflow-hidden">
+                                      {diffEntry?.loading ? (
+                                        <div className="p-2 text-[11px] text-gray-500">Loading diff…</div>
+                                      ) : diffEntry?.error ? (
+                                        <div className="p-2 text-[11px] text-red-600">{diffEntry.error}</div>
+                                      ) : !diffEntry?.diff ? (
+                                        <div className="p-2 text-[11px] text-gray-500">No text diff for this commit.</div>
+                                      ) : (
+                                        <div className="max-h-48 overflow-auto p-2 font-mono text-[11px] leading-relaxed">
+                                          {diffEntry.diff.split('\n').map((line, lineIdx) => {
+                                            const lineClass =
+                                              line.startsWith('+') && !line.startsWith('+++')
+                                                ? 'bg-green-50 text-green-800'
+                                                : line.startsWith('-') && !line.startsWith('---')
+                                                  ? 'bg-red-50 text-red-800'
+                                                  : line.startsWith('@@')
+                                                    ? 'text-blue-600 font-medium'
+                                                    : 'text-gray-700';
+                                            return (
+                                              <div key={lineIdx} className={`whitespace-pre ${lineClass}`}>
+                                                {line || ' '}
+                                              </div>
+                                            );
+                                          })}
+                                          {diffEntry.truncated && (
+                                            <div className="mt-1 text-[10px] text-gray-500 italic">
+                                              Diff output truncated for performance.
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
                                   )}
                                 </div>
                               );
@@ -3257,6 +3629,18 @@ const persistProjectPreferences = useCallback(
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
+                          <label
+                            className="flex items-center gap-1.5 text-[11px] text-gray-600 cursor-pointer select-none px-2 py-1 rounded-md hover:bg-gray-100"
+                            title="Automatically send preview errors to AI (max 2 retries per error)"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={autoFixPreviewErrors}
+                              onChange={(e) => setAutoFixPreviewErrors(e.target.checked)}
+                              className="rounded border-gray-300 text-gray-900 focus:ring-0"
+                            />
+                            Auto-fix
+                          </label>
                           <button
                             type="button"
                             onClick={() => setPreviewError(null)}
@@ -3551,10 +3935,11 @@ const persistProjectPreferences = useCallback(
                     <div className="flex-1 flex items-center bg-white border border-gray-200 rounded-md px-2 h-7">
                       <Search size={11} className="text-gray-400 mr-1.5 shrink-0" />
                       <input
+                        ref={fileSearchInputRef}
                         type="text"
                         value={fileSearchQuery}
                         onChange={(e) => setFileSearchQuery(e.target.value)}
-                        placeholder="Search files…"
+                        placeholder="Search files… (⌘P)"
                         className="w-full bg-transparent text-xs text-gray-700 outline-none placeholder:text-gray-400"
                       />
                     </div>
@@ -3630,74 +4015,88 @@ const persistProjectPreferences = useCallback(
                 <div className="flex-1 flex flex-col bg-white min-w-0">
                   {selectedFile ? (
                     <>
-                      {/* File Tab */}
-                      <div className="flex-shrink-0 bg-gray-100 ">
-                        <div className="flex items-center gap-3 bg-white px-3 py-1.5 border-t-2 border-t-blue-500 ">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="w-4 h-4 flex items-center justify-center">
-                              {getFileIcon(tree.find(e => e.path === selectedFile) || { path: selectedFile, type: 'file' })}
-                            </span>
-                            <span className="truncate text-[13px] text-gray-700 " style={{ fontFamily: "'Segoe UI', Tahoma, sans-serif" }}>
-                              {selectedFile.split('/').pop()}
-                            </span>
-                          </div>
+                      {/* Multi-File Tabs + Save Actions */}
+                      <div className="flex-shrink-0 bg-gray-100 border-b border-gray-200 flex items-center justify-between gap-2 pr-3">
+                        <div className="flex items-center overflow-x-auto custom-scrollbar min-w-0">
+                          {(openTabs.length > 0 ? openTabs : [selectedFile]).map((tabPath) => {
+                            const isActive = tabPath === selectedFile;
+                            const isTabDirty = isActive ? hasUnsavedChanges : dirtyTabs.has(tabPath);
+                            const fileName = tabPath.split('/').pop() || tabPath;
+                            return (
+                              <div
+                                key={tabPath}
+                                onClick={() => {
+                                  if (!isActive) {
+                                    void openFile(tabPath);
+                                  }
+                                }}
+                                title={tabPath}
+                                className={`group flex items-center gap-2 px-3 py-1.5 cursor-pointer border-r border-gray-200 shrink-0 transition-colors ${
+                                  isActive
+                                    ? 'bg-white border-t-2 border-t-blue-500 text-gray-900'
+                                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200/70 hover:text-gray-800 border-t-2 border-t-transparent'
+                                }`}
+                              >
+                                <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                                  {getFileIcon(tree.find(e => e.path === tabPath) || { path: tabPath, type: 'file' })}
+                                </span>
+                                <span
+                                  className="truncate max-w-[160px] text-[13px]"
+                                  style={{ fontFamily: "'Segoe UI', Tahoma, sans-serif" }}
+                                >
+                                  {fileName}
+                                </span>
+                                {isTabDirty && (
+                                  <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    closeTab(tabPath);
+                                  }}
+                                  className="ml-0.5 text-gray-400 hover:text-gray-700 hover:bg-gray-200 rounded p-0.5 transition-colors"
+                                  title={`Close ${fileName}`}
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0 py-1">
                           {hasUnsavedChanges && (
-                            <span className="text-[11px] text-amber-600 ">
-                              • Unsaved changes
+                            <span className="text-[11px] text-amber-600">
+                              • Unsaved
                             </span>
                           )}
                           {!hasUnsavedChanges && saveFeedback === 'success' && (
-                            <span className="text-[11px] text-green-600 ">
+                            <span className="text-[11px] text-green-600">
                               Saved
                             </span>
                           )}
                           {saveFeedback === 'error' && (
                             <span
-                              className="text-[11px] text-red-600 truncate max-w-[160px]"
+                              className="text-[11px] text-red-600 truncate max-w-[140px]"
                               title={saveError ?? 'Failed to save file'}
                             >
                               Save error
                             </span>
                           )}
                           {!hasUnsavedChanges && saveFeedback !== 'success' && isFileUpdating && (
-                            <span className="text-[11px] text-green-600 ">
+                            <span className="text-[11px] text-green-600">
                               Updated
                             </span>
                           )}
-                          <div className="ml-auto flex items-center gap-2">
-                            <button
-                              className="px-3 py-1 text-xs font-medium rounded bg-blue-500 text-white hover:bg-blue-600 disabled:bg-gray-300 disabled:text-gray-600 disabled:cursor-not-allowed "
-                              onClick={handleSaveFile}
-                              disabled={!hasUnsavedChanges || isSavingFile}
-                              title="Save (Ctrl+S)"
-                            >
-                              {isSavingFile ? 'Saving…' : 'Save'}
-                            </button>
-                            <button
-                              className="text-gray-700 hover:bg-gray-200 px-1 rounded"
-                              onClick={() => {
-                                if (hasUnsavedChanges) {
-                                  const confirmClose =
-                                    typeof window !== 'undefined'
-                                      ? window.confirm('You have unsaved changes. Close without saving?')
-                                      : true;
-                                  if (!confirmClose) {
-                                    return;
-                                  }
-                                }
-                                setSelectedFile('');
-                                setContent('');
-                                setEditedContent('');
-                                editedContentRef.current = '';
-                                setHasUnsavedChanges(false);
-                                setSaveFeedback('idle');
-                                setSaveError(null);
-                                setIsFileUpdating(false);
-                              }}
-                            >
-                              ×
-                            </button>
-                          </div>
+                          <button
+                            className="px-3 py-1 text-xs font-medium rounded bg-blue-500 text-white hover:bg-blue-600 disabled:bg-gray-300 disabled:text-gray-600 disabled:cursor-not-allowed"
+                            onClick={handleSaveFile}
+                            disabled={!hasUnsavedChanges || isSavingFile}
+                            title="Save (Cmd/Ctrl+S)"
+                          >
+                            {isSavingFile ? 'Saving…' : 'Save'}
+                          </button>
                         </div>
                       </div>
 
@@ -3760,8 +4159,97 @@ const persistProjectPreferences = useCallback(
                           Welcome to Code Editor
                         </h3>
                         <p className="text-sm text-gray-500 ">
-                          Select a file from the explorer to start viewing code
+                          Select a file from the explorer or press ⌘P to search
                         </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TypeScript Diagnostics Drawer */}
+                  {showTypeCheckDrawer && (
+                    <div className="flex-shrink-0 h-44 bg-gray-50 border-t border-gray-200 flex flex-col">
+                      <div className="px-3 py-1.5 bg-white border-b border-gray-200 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-gray-900">TypeScript Diagnostics</span>
+                          {isCheckingTypes ? (
+                            <span className="text-gray-500">Running tsc --noEmit…</span>
+                          ) : typeCheckResult ? (
+                            typeCheckResult.ok ? (
+                              <span className="text-emerald-700 font-medium">
+                                ✓ 0 errors ({typeCheckResult.durationMs}ms)
+                              </span>
+                            ) : (
+                              <span className="text-red-600 font-medium">
+                                {typeCheckResult.errorCount} error{typeCheckResult.errorCount > 1 ? 's' : ''} ({typeCheckResult.durationMs}ms)
+                              </span>
+                            )
+                          ) : null}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {typeCheckResult && !typeCheckResult.ok && (
+                            <button
+                              type="button"
+                              disabled={isRunning || hasActiveRequests}
+                              onClick={handleFixTypeErrorsWithAI}
+                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-50"
+                            >
+                              <Wrench size={11} />
+                              Fix with AI
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={handleRunTypeCheck}
+                            disabled={isCheckingTypes}
+                            className="px-2 py-1 text-xs text-gray-600 hover:text-gray-900 rounded hover:bg-gray-100 disabled:opacity-50"
+                          >
+                            Re-run
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowTypeCheckDrawer(false)}
+                            className="p-1 text-gray-500 hover:text-gray-800 rounded hover:bg-gray-100"
+                            title="Close diagnostics"
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex-1 overflow-y-auto divide-y divide-gray-200/70">
+                        {isCheckingTypes ? (
+                          <div className="p-3 text-xs text-gray-500">Checking project types…</div>
+                        ) : !typeCheckResult ? (
+                          <div className="p-3 text-xs text-gray-500">Click Type Check to scan the project.</div>
+                        ) : typeCheckResult.ok ? (
+                          <div className="p-3 text-xs text-emerald-700">
+                            All TypeScript files passed type checking cleanly.
+                          </div>
+                        ) : typeCheckResult.errors.length > 0 ? (
+                          typeCheckResult.errors.map((err, idx) => (
+                            <button
+                              key={`${err.file}-${err.line}-${err.code}-${idx}`}
+                              type="button"
+                              onClick={() => {
+                                if (err.file) {
+                                  void openFile(err.file);
+                                }
+                              }}
+                              className="w-full text-left px-3 py-1.5 hover:bg-white transition-colors flex items-baseline gap-2 font-mono text-[11px]"
+                            >
+                              <span className="text-red-600 shrink-0 font-semibold">{err.code}</span>
+                              {err.file && (
+                                <span className="text-blue-600 shrink-0 hover:underline">
+                                  {err.file}:{err.line}:{err.column}
+                                </span>
+                              )}
+                              <span className="text-gray-700 truncate">{err.message}</span>
+                            </button>
+                          ))
+                        ) : (
+                          <pre className="p-3 text-[11px] font-mono text-red-700 whitespace-pre-wrap">
+                            {typeCheckResult.rawOutput || 'Type check failed'}
+                          </pre>
+                        )}
                       </div>
                     </div>
                   )}
@@ -3911,19 +4399,21 @@ const persistProjectPreferences = useCallback(
         </div>
       )}
 
-      {/* Project Settings Modal */}
-      <ProjectSettings
-        isOpen={showGlobalSettings}
-        onClose={() => setShowGlobalSettings(false)}
-        projectId={projectId}
-        projectName={projectName}
-        projectDescription={projectDescription}
-        initialTab="services"
-        onProjectUpdated={({ name, description }) => {
-          setProjectName(name);
-          setProjectDescription(description ?? '');
-        }}
-      />
+      {/* Project Settings Modal (lazy-loaded on demand) */}
+      {showGlobalSettings && (
+        <ProjectSettings
+          isOpen={showGlobalSettings}
+          onClose={() => setShowGlobalSettings(false)}
+          projectId={projectId}
+          projectName={projectName}
+          projectDescription={projectDescription}
+          initialTab="services"
+          onProjectUpdated={({ name, description }) => {
+            setProjectName(name);
+            setProjectDescription(description ?? '');
+          }}
+        />
+      )}
     </>
   );
 }

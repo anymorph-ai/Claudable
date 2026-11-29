@@ -6,6 +6,8 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { WEBSOCKET_CONFIG } from '@/lib/config/constants';
 import type { ChatMessage, RealtimeEvent, RealtimeStatus } from '@/types';
 
+const warmedUpProjects = new Set<string>();
+
 interface WebSocketOptions {
   projectId: string;
   onMessage?: (message: ChatMessage) => void;
@@ -266,23 +268,23 @@ export function useWebSocket({
       wsRef.current = ws;
     };
 
-    // Warm up the API route to ensure server-side WS upgrade handler is attached
+    // Warm up the API route once per project so server-side WS upgrade handler is attached
     (async () => {
-      try {
-        const warmupUrl = resolveHttpWarmupUrl();
-        await fetch(warmupUrl, { method: 'GET', headers: { 'x-ws-warmup': '1' } });
-        // Wait a bit for the upgrade handler to be fully attached
-        await new Promise(resolve => setTimeout(resolve, 100));
-      } catch {
-        // Warm-up is best-effort; proceed regardless
-      } finally {
+      if (!warmedUpProjects.has(projectId)) {
         try {
-          openWebSocket();
-        } catch (error) {
-          setIsConnecting(false);
-          console.error('Failed to create WebSocket connection:', error);
-          handlersRef.current.onError?.(error as Error);
+          const warmupUrl = resolveHttpWarmupUrl();
+          await fetch(warmupUrl, { method: 'GET', headers: { 'x-ws-warmup': '1' } });
+          warmedUpProjects.add(projectId);
+        } catch {
+          // Warm-up is best-effort; proceed regardless
         }
+      }
+      try {
+        openWebSocket();
+      } catch (error) {
+        setIsConnecting(false);
+        console.error('Failed to create WebSocket connection:', error);
+        handlersRef.current.onError?.(error as Error);
       }
     })();
   }, [projectId, startHeartbeat, clearHeartbeat]);

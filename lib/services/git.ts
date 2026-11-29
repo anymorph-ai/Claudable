@@ -379,3 +379,58 @@ export function restoreToCommit(
     safetyCommitSha,
   };
 }
+
+export function getCommitUnifiedDiff(
+  repoPath: string,
+  sha: string,
+  maxChars = 40_000,
+): { sha: string; shortSha: string; diff: string; truncated: boolean; filesChanged: string[] } {
+  if (!/^[0-9a-f]{7,40}$/i.test(sha)) {
+    throw new GitError('Invalid commit SHA format');
+  }
+  const resolved = runGit(['rev-parse', '--verify', `${sha}^{commit}`], repoPath);
+  const filesChanged = getCommitChangedFiles(repoPath, resolved);
+  const rawDiff = runGit(
+    ['show', '--format=', '--patch', '--unified=3', '--no-color', resolved],
+    repoPath,
+  );
+  const truncated = rawDiff.length > maxChars;
+  return {
+    sha: resolved,
+    shortSha: resolved.slice(0, 7),
+    diff: truncated ? rawDiff.slice(0, maxChars) : rawDiff,
+    truncated,
+    filesChanged,
+  };
+}
+
+export function getWorkingTreeDiff(
+  repoPath: string,
+  maxChars = 40_000,
+): { hasChanges: boolean; diff: string; truncated: boolean; changedFiles: string[] } {
+  if (!fs.existsSync(path.join(repoPath, '.git'))) {
+    return { hasChanges: false, diff: '', truncated: false, changedFiles: [] };
+  }
+  const status = runGit(['status', '--porcelain'], repoPath);
+  if (!status) {
+    return { hasChanges: false, diff: '', truncated: false, changedFiles: [] };
+  }
+  const changedFiles = status
+    .split(/\r?\n/)
+    .map((line) => line.slice(3).trim())
+    .filter(Boolean);
+
+  let rawDiff = '';
+  try {
+    rawDiff = runGit(['diff', 'HEAD', '--unified=3', '--no-color'], repoPath);
+  } catch {
+    rawDiff = runGit(['diff', '--unified=3', '--no-color'], repoPath);
+  }
+  const truncated = rawDiff.length > maxChars;
+  return {
+    hasChanges: true,
+    diff: truncated ? rawDiff.slice(0, maxChars) : rawDiff,
+    truncated,
+    changedFiles,
+  };
+}

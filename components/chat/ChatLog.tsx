@@ -10,6 +10,115 @@ import type { ChatMessage, RealtimeEvent, RealtimeStatus } from '@/types';
 import { toChatMessage, normalizeChatContent } from '@/lib/serializers/client/chat';
 import { toRelativePath } from '@/lib/utils/path';
 
+const BASE_MARKDOWN_COMPONENTS = {
+  p: ({ children }: { children?: React.ReactNode }) => (
+    <p className="mb-2 last:mb-0 break-words">{children}</p>
+  ),
+  strong: ({ children }: { children?: React.ReactNode }) => (
+    <strong className="font-medium">{children}</strong>
+  ),
+  em: ({ children }: { children?: React.ReactNode }) => (
+    <em className="italic">{children}</em>
+  ),
+  code: ({ children }: { children?: React.ReactNode }) => (
+    <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono">{children}</code>
+  ),
+  pre: ({ children }: { children?: React.ReactNode }) => (
+    <pre className="bg-gray-100 p-3 rounded-lg my-2 overflow-x-auto text-xs break-words">{children}</pre>
+  ),
+  ul: ({ children }: { children?: React.ReactNode }) => (
+    <ul className="list-disc list-inside mb-2 space-y-1">{children}</ul>
+  ),
+  ol: ({ children }: { children?: React.ReactNode }) => (
+    <ol className="list-decimal list-inside mb-2 space-y-1">{children}</ol>
+  ),
+  li: ({ children }: { children?: React.ReactNode }) => (
+    <li className="mb-1 break-words">{children}</li>
+  ),
+};
+
+const PLANNING_MARKDOWN_COMPONENTS = {
+  ...BASE_MARKDOWN_COMPONENTS,
+  p: ({ children }: { children?: React.ReactNode }) => {
+    const childrenArray = React.Children.toArray(children);
+    const hasPlanning = childrenArray.some(
+      (child) => typeof child === 'string' && child.includes('Planning for next moves...')
+    );
+    if (hasPlanning) {
+      return (
+        <p className="mb-2 last:mb-0 break-words">
+          <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono">
+            Planning for next moves...
+          </code>
+        </p>
+      );
+    }
+    return <p className="mb-2 last:mb-0 break-words">{children}</p>;
+  },
+};
+
+const MemoizedMarkdownWithThinking = React.memo(function MemoizedMarkdownWithThinking({
+  content,
+}: {
+  content: string;
+}): ReactElement {
+  if (!content.includes('<thinking>')) {
+    return (
+      <ReactMarkdown components={PLANNING_MARKDOWN_COMPONENTS}>
+        {content}
+      </ReactMarkdown>
+    );
+  }
+
+  const parts: ReactElement[] = [];
+  let lastIndex = 0;
+  let segmentCounter = 0;
+  const createKey = (prefix: string) => `${prefix}-${segmentCounter++}`;
+  const regex = /<thinking>([\s\S]*?)<\/thinking>/g;
+  let match;
+
+  while ((match = regex.exec(content)) !== null) {
+    if (match.index > lastIndex) {
+      const beforeText = content.slice(lastIndex, match.index).trim();
+      if (beforeText) {
+        parts.push(
+          <ReactMarkdown key={createKey('text-before')} components={BASE_MARKDOWN_COMPONENTS}>
+            {beforeText}
+          </ReactMarkdown>
+        );
+      }
+    }
+
+    const thinkingText = match[1].trim();
+    if (thinkingText) {
+      parts.push(<ThinkingSection key={createKey('thinking')} content={thinkingText} />);
+    }
+
+    lastIndex = regex.lastIndex;
+  }
+
+  if (lastIndex < content.length) {
+    const remainingText = content.slice(lastIndex).trim();
+    if (remainingText) {
+      parts.push(
+        <ReactMarkdown key={createKey('text-after')} components={PLANNING_MARKDOWN_COMPONENTS}>
+          {remainingText}
+        </ReactMarkdown>
+      );
+    }
+  }
+
+  if (parts.length === 0) {
+    return (
+      <ReactMarkdown components={PLANNING_MARKDOWN_COMPONENTS}>
+        {content}
+      </ReactMarkdown>
+    );
+  }
+
+  return <>{parts}</>;
+});
+
 type ToolAction = 'Edited' | 'Created' | 'Read' | 'Deleted' | 'Generated' | 'Searched' | 'Executed';
 
 type ToolExpansionState = {
@@ -2219,27 +2328,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     return toRelativePath(text);
   };
 
-const ToolResultMessage = ({
-  message,
-  metadata,
-  isExpanded,
-  onToggle,
-}: {
-  message: ChatMessage;
-  metadata?: Record<string, unknown> | null;
-  isExpanded?: boolean;
-  onToggle?: (nextExpanded: boolean) => void;
-}) => {
-  return (
-    <ToolMessage
-      content={normalizeChatContent(message.content)}
-      metadata={metadata ?? undefined}
-      isExpanded={isExpanded}
-      onToggle={onToggle}
-    />
-  );
-};
-
   // Function to clean user messages by removing think hard instruction and chat mode instructions
   const cleanUserMessage = (content: string) => {
     if (!content) return content;
@@ -2255,136 +2343,10 @@ const ToolResultMessage = ({
     return cleanedContent.trim();
   };
 
-  // Function to render content with thinking tags
-  const renderContentWithThinking = (content: string): ReactElement => {
-    const parts: ReactElement[] = [];
-    let lastIndex = 0;
-    let segmentCounter = 0;
-    const createKey = (prefix: string) => `${prefix}-${segmentCounter++}`;
-    const regex = /<thinking>([\s\S]*?)<\/thinking>/g;
-    let match;
-
-    while ((match = regex.exec(content)) !== null) {
-      // Add text before the thinking tag (with markdown)
-      if (match.index > lastIndex) {
-        const beforeText = content.slice(lastIndex, match.index).trim();
-        if (beforeText) {
-          parts.push(
-            <ReactMarkdown 
-              key={createKey('text-before')}
-              components={{
-                p: ({children}) => <p className="mb-2 last:mb-0 break-words">{children}</p>,
-                strong: ({children}) => <strong className="font-medium">{children}</strong>,
-                em: ({children}) => <em className="italic">{children}</em>,
-                code: ({children}) => <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono">{children}</code>,
-                pre: ({children}) => <pre className="bg-gray-100 p-3 rounded-lg my-2 overflow-x-auto text-xs break-words">{children}</pre>,
-                ul: ({children}) => <ul className="list-disc list-inside mb-2 space-y-1">{children}</ul>,
-                ol: ({children}) => <ol className="list-decimal list-inside mb-2 space-y-1">{children}</ol>,
-                li: ({children}) => <li className="mb-1 break-words">{children}</li>
-              }}
-            >
-              {beforeText}
-            </ReactMarkdown>
-          );
-        }
-      }
-
-      // Add the thinking section using the new component
-      const thinkingText = match[1].trim();
-      if (thinkingText) {
-        parts.push(
-          <ThinkingSection 
-            key={createKey('thinking')}
-            content={thinkingText}
-          />
-        );
-      }
-
-      lastIndex = regex.lastIndex;
-    }
-
-    // Add remaining text after the last thinking tag (with markdown)
-    if (lastIndex < content.length) {
-      const remainingText = content.slice(lastIndex).trim();
-      if (remainingText) {
-        parts.push(
-          <ReactMarkdown 
-            key={createKey('text-after')}
-            components={{
-              p: ({children}) => {
-                // Check for Planning tool message pattern
-                const childrenArray = React.Children.toArray(children);
-                const hasPlanning = childrenArray.some(child => {
-                  if (typeof child === 'string' && child.includes('Planning for next moves...')) {
-                    return true;
-                  }
-                  return false;
-                });
-                if (hasPlanning) {
-                  return <p className="mb-2 last:mb-0 break-words">
-                    <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono">
-                      Planning for next moves...
-                    </code>
-                  </p>;
-                }
-                return <p className="mb-2 last:mb-0 break-words">{children}</p>;
-              },
-              strong: ({children}) => <strong className="font-medium">{children}</strong>,
-              em: ({children}) => <em className="italic">{children}</em>,
-              code: ({children}) => <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono">{children}</code>,
-              pre: ({children}) => <pre className="bg-gray-100 p-3 rounded-lg my-2 overflow-x-auto text-xs break-words">{children}</pre>,
-              ul: ({children}) => <ul className="list-disc list-inside mb-2 space-y-1">{children}</ul>,
-              ol: ({children}) => <ol className="list-decimal list-inside mb-2 space-y-1">{children}</ol>,
-              li: ({children}) => <li className="mb-1 break-words">{children}</li>
-            }}
-          >
-            {remainingText}
-          </ReactMarkdown>
-        );
-      }
-    }
-
-    // If no thinking tags found, return original content with markdown
-    if (parts.length === 0) {
-      return (
-        <ReactMarkdown 
-          components={{
-            p: ({children}) => {
-              // Check if this paragraph contains Planning tool message
-              // The message now comes as plain text "Planning for next moves..."
-              // ReactMarkdown passes the whole paragraph with child elements
-              const childrenArray = React.Children.toArray(children);
-              const hasPlanning = childrenArray.some(child => {
-                if (typeof child === 'string' && child.includes('Planning for next moves...')) {
-                  return true;
-                }
-                return false;
-              });
-              if (hasPlanning) {
-                return <p className="mb-2 last:mb-0 break-words">
-                  <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono">
-                    Planning for next moves...
-                  </code>
-                </p>;
-              }
-              return <p className="mb-2 last:mb-0 break-words">{children}</p>;
-            },
-            strong: ({children}) => <strong className="font-medium">{children}</strong>,
-            em: ({children}) => <em className="italic">{children}</em>,
-            code: ({children}) => <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono">{children}</code>,
-            pre: ({children}) => <pre className="bg-gray-100 p-3 rounded-lg my-2 overflow-x-auto text-xs break-words">{children}</pre>,
-            ul: ({children}) => <ul className="list-disc list-inside mb-2 space-y-1">{children}</ul>,
-            ol: ({children}) => <ol className="list-decimal list-inside mb-2 space-y-1">{children}</ol>,
-            li: ({children}) => <li className="mb-1 break-words">{children}</li>
-          }}
-        >
-          {content}
-        </ReactMarkdown>
-      );
-    }
-
-    return <>{parts}</>;
-  };
+  // Function to render content with thinking tags (memoized to avoid reparsing 200 messages per stream chunk)
+  const renderContentWithThinking = (content: string): ReactElement => (
+    <MemoizedMarkdownWithThinking content={content} />
+  );
 
   // Function to get message type label and styling
   const getMessageTypeInfo = (message: ChatMessage) => {
@@ -2471,7 +2433,6 @@ const ToolResultMessage = ({
 
     // **Important**: Always display messages that include attachments
     if (metadata && metadata.attachments && Array.isArray(metadata.attachments) && metadata.attachments.length > 0) {
-      console.log('🖼️ Message has attachments, displaying:', { messageId: message.id, attachments: metadata.attachments });
       return true;
     }
 
@@ -2524,7 +2485,6 @@ const ToolResultMessage = ({
 
     // **Important**: Also display messages that match the legacy image-path pattern
     if (contentText && contentText.includes('Image #') && contentText.includes('path:')) {
-      console.log('🖼️ Message contains image paths, displaying:', { messageId: message.id, content: contentText });
       return true;
     }
 
@@ -2560,18 +2520,7 @@ const ToolResultMessage = ({
       case 'text':
         return (
           <div>
-            <ReactMarkdown 
-              components={{
-                p: ({children}) => <p className="mb-2 last:mb-0 break-words">{children}</p>,
-                strong: ({children}) => <strong className="font-medium">{children}</strong>,
-                em: ({children}) => <em className="italic">{children}</em>,
-                code: ({children}) => <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono break-all">{children}</code>,
-                pre: ({children}) => <pre className="bg-gray-100 p-3 rounded-lg my-2 overflow-x-auto text-xs break-words">{children}</pre>,
-                ul: ({children}) => <ul className="list-disc list-inside mb-2 space-y-1">{children}</ul>,
-                ol: ({children}) => <ol className="list-decimal list-inside mb-2 space-y-1">{children}</ol>,
-                li: ({children}) => <li className="mb-1 break-words">{children}</li>
-              }}
-            >
+            <ReactMarkdown components={BASE_MARKDOWN_COMPONENTS}>
               {shortenPath(log.data.content)}
             </ReactMarkdown>
           </div>
@@ -2871,12 +2820,10 @@ const ToolResultMessage = ({
                                 const attachments = Array.isArray((messageMetadata as Record<string, any>)?.attachments)
                                   ? ((messageMetadata as Record<string, any>).attachments as any[])
                                   : [];
-                                console.log('🖼️ Message attachments:', attachments);
                                 if (attachments.length > 0) {
                                   return (
                                     <div className="mt-2 flex flex-wrap gap-2">
                                       {attachments.map((attachment: any, idx: number) => {
-                                        console.log(`🖼️ Processing attachment ${idx}:`, attachment);
                                         const candidateRawUrls: string[] = [];
                                         const pushCandidate = (value: unknown) => {
                                           if (typeof value === 'string') {
@@ -2894,7 +2841,6 @@ const ToolResultMessage = ({
 
                                         const uniqueCandidates = Array.from(new Set(candidateRawUrls));
                                         if (uniqueCandidates.length === 0) {
-                                          console.log(`🖼️ No URL found for attachment ${idx}`);
                                           return null;
                                         }
                                         const resolveUrl = (value: string) => {
@@ -2912,14 +2858,9 @@ const ToolResultMessage = ({
                                           resolvedCandidates.find(url => !failedImageUrls.has(url)) ??
                                           resolvedCandidates[0];
                                         if (!imageUrl) {
-                                          console.log(`🖼️ Failed to resolve any URL for attachment ${idx}`);
                                           return null;
                                         }
                                         const allCandidatesFailed = resolvedCandidates.every(url => failedImageUrls.has(url));
-                                        console.log(`🖼️ Resolved image URL for attachment ${idx}:`, imageUrl, {
-                                          candidates: resolvedCandidates,
-                                          allCandidatesFailed,
-                                        });
 
                                         const handleImageError = () => {
                                           console.error('❌ Image failed to load:', imageUrl);
@@ -3005,9 +2946,9 @@ const ToolResultMessage = ({
                   // Agent message - full width, no box
                   <div className="w-full">
                     {message.messageType === 'tool_result' ? (
-                      <ToolResultMessage
-                        message={message}
-                        metadata={messageMetadata}
+                      <ToolMessage
+                        content={messageText}
+                        metadata={messageMetadata ?? undefined}
                         isExpanded={toolExpanded}
                         onToggle={onToggleTool}
                       />

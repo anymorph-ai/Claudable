@@ -365,6 +365,27 @@ export default function HomePage() {
     }
   }
 
+  async function duplicateProject(project: ProjectSummary) {
+    try {
+      const response = await fetchAPI(`${API_BASE}/api/projects/${project.id}/duplicate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: `${project.name} (Copy)` }),
+      });
+
+      if (response.ok) {
+        showToast(`Duplicated "${project.name}"`, 'success');
+        await load();
+      } else {
+        const errorData = await response.json().catch(() => ({ error: 'Failed to duplicate project' }));
+        showToast(errorData.error || 'Failed to duplicate project', 'error');
+      }
+    } catch (error) {
+      console.warn('Failed to duplicate project:', error);
+      showToast('Failed to duplicate project. Please try again.', 'error');
+    }
+  }
+
   async function updateProject(projectId: string, newName: string) {
     try {
       const response = await fetchAPI(`${API_BASE}/api/projects/${projectId}`, {
@@ -791,6 +812,7 @@ export default function HomePage() {
                         <div className="flex gap-1">
                           <button
                             type="submit"
+                            onMouseDown={(e) => e.preventDefault()}
                             className="px-2 py-1 text-xs bg-orange-500 text-white rounded hover:bg-orange-600 transition-colors"
                           >
                             Save
@@ -855,6 +877,18 @@ export default function HomePage() {
                           </div>
                         </div>
                         <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              duplicateProject(project);
+                            }}
+                            className="p-1 text-gray-400 hover:text-gray-700 transition-colors"
+                            title="Duplicate / Remix project"
+                          >
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                            </svg>
+                          </button>
                           <button
                             onClick={(e) => {
                               e.stopPropagation();

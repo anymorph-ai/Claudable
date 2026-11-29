@@ -3,6 +3,8 @@ const path = require('path');
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  compress: true,
+  poweredByHeader: false,
   productionBrowserSourceMaps: false,
   output: 'standalone',
   outputFileTracingRoot: path.join(__dirname),
@@ -10,6 +12,7 @@ const nextConfig = {
   experimental: {
     optimizeCss: false,
     scrollRestoration: true,
+    optimizePackageImports: ['lucide-react', 'react-icons', 'framer-motion'],
   },
   // Inject project root path as environment variable
   env: {

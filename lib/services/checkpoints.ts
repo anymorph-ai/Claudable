@@ -9,6 +9,7 @@ import { prisma } from '@/lib/db/client';
 import { getProjectById } from '@/lib/services/project';
 import { createMessage } from '@/lib/services/message';
 import { streamManager } from '@/lib/services/stream';
+import { previewManager } from '@/lib/services/preview';
 import { serializeMessage } from '@/lib/serializers/chat';
 import {
   commitAll,
@@ -131,6 +132,13 @@ export async function createAutoCheckpoint(params: {
         },
       },
     });
+
+    // Auto-install new npm packages if AI modified package.json during this turn
+    if (filesChanged.includes('package.json')) {
+      previewManager.syncDependenciesIfNeeded(projectId).catch((error) => {
+        console.warn('[Checkpoints] Auto dependency sync failed:', error);
+      });
+    }
 
     return {
       sha,

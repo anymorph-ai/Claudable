@@ -29,6 +29,7 @@ import {
   upsertUserRequest,
   markUserRequestAsProcessing,
 } from '@/lib/services/user-requests';
+import { getProjectKnowledge } from '@/lib/services/project-knowledge';
 
 interface RouteContext {
   params: Promise<{ project_id: string }>;
@@ -403,12 +404,22 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       console.warn('[API] Preview auto-start check failed (will continue):', error);
     }
 
+    let agentInstruction = finalInstruction;
+    try {
+      const knowledge = await getProjectKnowledge(project_id);
+      if (knowledge.combinedPromptContext) {
+        agentInstruction = `${knowledge.combinedPromptContext}\n\n${finalInstruction}`;
+      }
+    } catch (error) {
+      console.warn('[API] Failed to load project knowledge (continuing without it):', error);
+    }
+
     if (isInitialPrompt) {
       if (cliPreference === 'claude') {
         initializeClaudeProject(
           project_id,
           projectPath,
-          finalInstruction,
+          agentInstruction,
           selectedModel,
           requestId,
           { thinkingMode, checkpointSummary: storedInstruction },
@@ -432,7 +443,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         executor(
           project_id,
           projectPath,
-          finalInstruction,
+          agentInstruction,
           selectedModel,
           requestId,
         ).catch((error) => {
@@ -451,7 +462,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         applyClaudeChanges(
           project_id,
           projectPath,
-          finalInstruction,
+          agentInstruction,
           selectedModel,
           sessionId,
           requestId,
@@ -476,7 +487,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         executor(
           project_id,
           projectPath,
-          finalInstruction,
+          agentInstruction,
           selectedModel,
           sessionId,
           requestId,
