@@ -642,28 +642,28 @@ export default function ChatInput({
             type="button"
             onClick={() => onThinkingModeChange?.(!thinkingMode)}
             aria-pressed={thinkingMode}
-            className={`flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
               thinkingMode
                 ? 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200'
                 : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
             }`}
             title="Extended Thinking: deeper reasoning for complex architecture & debugging"
+            aria-label="Extended thinking"
           >
-            <Brain className="h-3.5 w-3.5" />
-            <span>Think</span>
+            <Brain className="h-4 w-4" />
           </button>
         )}
 
         <div className="ml-auto flex min-w-0 items-center gap-1">
           {/* Agent and model menu */}
-          <div className="relative min-w-0" ref={pickerRef}>
+          <div className="relative min-w-0 max-w-[180px]" ref={pickerRef}>
             <button
               type="button"
               onClick={() => setIsPickerOpen((open) => !open)}
               disabled={isPickerDisabled}
               aria-haspopup="menu"
               aria-expanded={isPickerOpen}
-              className="flex h-8 max-w-[180px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
               title={`${selectedCliOption?.name ?? preferredCli} · ${pickerLabel}`}
             >
               <Image
@@ -673,7 +673,7 @@ export default function ChatInput({
                 height={14}
                 className="h-3.5 w-3.5 shrink-0 object-contain"
               />
-              <span className="truncate">{pickerLabel}</span>
+              <span className="min-w-0 truncate">{pickerLabel}</span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-400" />
             </button>
 
