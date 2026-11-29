@@ -39,7 +39,7 @@ const CLI_OPTIONS: CLIOption[] = [
     id: 'codex',
     name: 'Codex CLI',
     icon: '🧠',
-    description: 'OpenAI Codex agent with GPT-5 support',
+    description: 'OpenAI Codex agent with GPT models',
     color: 'from-slate-900 to-gray-700',
     downloadUrl: 'https://github.com/openai/codex',
     installCommand: 'npm install -g @openai/codex',
@@ -49,7 +49,7 @@ const CLI_OPTIONS: CLIOption[] = [
       description,
       supportsImages,
     })),
-    features: ['Autonomous apply_patch', 'OpenAI GPT-5 access', 'Web search integration'],
+    features: ['Autonomous apply_patch', 'OpenAI GPT model access', 'Web search integration'],
   },
   {
     id: 'cursor',
@@ -97,7 +97,7 @@ const CLI_OPTIONS: CLIOption[] = [
       description,
       supportsImages,
     })),
-    features: ['Claude-compatible runtime', 'GLM 4.6 reasoning', 'Text-only mode'],
+    features: ['Claude-compatible runtime', 'GLM-5.4 reasoning', 'Text-only mode'],
   },
   {
     id: 'minimax',

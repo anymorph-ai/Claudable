@@ -48,7 +48,7 @@ const CLI_OPTIONS: CLIOption[] = [
     id: 'codex',
     name: 'Codex CLI',
     icon: '',
-    description: 'OpenAI Codex agent with GPT-5 support',
+    description: 'OpenAI Codex agent with GPT models',
     color: 'from-slate-900 to-gray-700',
     brandColor: '#000000',
     downloadUrl: 'https://github.com/openai/codex',

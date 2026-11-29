@@ -1,4 +1,4 @@
-export type GLMModelId = 'glm-4.6';
+export type GLMModelId = 'glm-5.4' | 'glm-5.3' | 'glm-5.3-flash';
 
 export interface GLMModelDefinition {
   id: GLMModelId;
@@ -10,11 +10,21 @@ export interface GLMModelDefinition {
 
 export const GLM_MODEL_DEFINITIONS: GLMModelDefinition[] = [
   {
-    id: 'glm-4.6',
-    name: 'GLM 4.6',
-    description: 'Zhipu GLM 4.6 with Claude Code compatible agent runtime',
-    supportsImages: false,
+    id: 'glm-5.4',
+    name: 'GLM-5.4',
+    description: 'Latest GLM model, included in every GLM Coding Plan',
+    supportsImages: true,
     aliases: [
+      'glm54',
+      'glm-54',
+      'glm_54',
+      'glm 5.4',
+      'glm-5_4',
+      'glm5.4',
+      'glm',
+      'glm-latest',
+      // Earlier catalog ids
+      'glm-4.6',
       'glm46',
       'glm-46',
       'glm_46',
@@ -22,13 +32,24 @@ export const GLM_MODEL_DEFINITIONS: GLMModelDefinition[] = [
       'glm-4_6',
       'glm4.6',
       'glm4',
-      'glm',
-      'glm-latest',
     ],
+  },
+  {
+    id: 'glm-5.3',
+    name: 'GLM-5.3',
+    description: 'Previous GLM model, included in every GLM Coding Plan',
+    aliases: ['glm53', 'glm-53', 'glm_53', 'glm 5.3', 'glm-5_3', 'glm5.3'],
+  },
+  {
+    id: 'glm-5.3-flash',
+    name: 'GLM-5.3-Flash',
+    description: 'Faster multimodal GLM model with lower quota use',
+    supportsImages: true,
+    aliases: ['glm 5.3 flash', 'glm-5.3 flash', 'glm5.3-flash', 'glm-flash'],
   },
 ];
 
-export const GLM_DEFAULT_MODEL: GLMModelId = 'glm-4.6';
+export const GLM_DEFAULT_MODEL: GLMModelId = 'glm-5.4';
 
 const GLM_MODEL_ALIAS_MAP: Record<string, GLMModelId> = GLM_MODEL_DEFINITIONS.reduce(
   (acc, definition) => {

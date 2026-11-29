@@ -224,7 +224,8 @@ async function executeQwen(
 
   const args: string[] = ['--prompt', promptWithContext, '--approval-mode', 'yolo'];
 
-  if (normalizedModel) {
+  // Without --model, Qwen Code uses the default model for the signed-in auth type
+  if (normalizedModel !== QWEN_DEFAULT_MODEL) {
     args.push('--model', normalizedModel);
   }
 
