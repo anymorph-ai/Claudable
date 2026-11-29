@@ -115,11 +115,11 @@ export function ProjectSettings({
                 onClick={() => setActiveTab(tab.id)}
                 className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-left transition-all duration-200 ${
                   activeTab === tab.id
-                    ? 'bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-600 shadow-sm border border-blue-200 '
+                    ? 'bg-gray-100 text-gray-900 '
                     : 'hover:bg-gray-50 text-gray-600 hover:text-gray-900 '
                 }`}
               >
-                <span className={activeTab === tab.id ? 'text-blue-600 ' : 'text-gray-500 '}>
+                <span className={activeTab === tab.id ? 'text-brand-600 ' : 'text-gray-400 '}>
                   {tab.icon}
                 </span>
                 <span className="text-sm font-medium">{tab.label}</span>
