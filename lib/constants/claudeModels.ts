@@ -1,4 +1,5 @@
 export type ClaudeModelId =
+  | 'claude-opus-4-7'
   | 'claude-opus-4-6'
   | 'claude-sonnet-4-6'
   | 'claude-haiku-4-5-20251001';
@@ -16,6 +17,18 @@ export interface ClaudeModelDefinition {
 }
 
 export const CLAUDE_MODEL_DEFINITIONS: ClaudeModelDefinition[] = [
+  {
+    id: 'claude-opus-4-7',
+    name: 'Claude Opus 4.7',
+    description: 'Latest flagship Opus model for complex reasoning and agentic coding',
+    supportsImages: true,
+    aliases: [
+      'claude-opus-4-7',
+      'claude-opus-4.7',
+      'opus-4-7',
+      'opus-4.7',
+    ],
+  },
   {
     id: 'claude-opus-4-6',
     name: 'Claude Opus 4.6',

@@ -592,9 +592,22 @@ export interface PreviewInfo {
   pid?: number;
 }
 
+const PROJECTS_DIR = process.env.PROJECTS_DIR || './data/projects';
+const PROJECTS_DIR_ABSOLUTE = path.isAbsolute(PROJECTS_DIR)
+  ? PROJECTS_DIR
+  : path.resolve(process.cwd(), PROJECTS_DIR);
+
+function resolveProjectDir(projectId: string, repoPath?: string | null): string {
+  if (repoPath) {
+    return path.isAbsolute(repoPath) ? repoPath : path.resolve(process.cwd(), repoPath);
+  }
+  return path.join(PROJECTS_DIR_ABSOLUTE, projectId);
+}
+
 class PreviewManager {
   private processes = new Map<string, PreviewProcess>();
   private installing = new Map<string, Promise<void>>();
+  private starting = new Map<string, Promise<PreviewInfo>>();
 
   private getLogger(processInfo: PreviewProcess) {
     return (chunk: Buffer | string) => {
@@ -617,9 +630,7 @@ class PreviewManager {
       throw new Error('Project not found');
     }
 
-    const projectPath = project.repoPath
-      ? path.resolve(project.repoPath)
-      : path.join(process.cwd(), 'projects', projectId);
+    const projectPath = resolveProjectDir(projectId, project.repoPath);
 
     await fs.mkdir(projectPath, { recursive: true });
 
@@ -693,14 +704,30 @@ class PreviewManager {
       return this.toInfo(existing);
     }
 
+    const inflight = this.starting.get(projectId);
+    if (inflight) {
+      return inflight;
+    }
+
+    const startPromise = this.startInternal(projectId).finally(() => {
+      this.starting.delete(projectId);
+    });
+    this.starting.set(projectId, startPromise);
+    return startPromise;
+  }
+
+  private async startInternal(projectId: string): Promise<PreviewInfo> {
+    const existing = this.processes.get(projectId);
+    if (existing && existing.status !== 'error') {
+      return this.toInfo(existing);
+    }
+
     const project = await getProjectById(projectId);
     if (!project) {
       throw new Error('Project not found');
     }
 
-    const projectPath = project.repoPath
-      ? path.resolve(project.repoPath)
-      : path.join(process.cwd(), 'projects', projectId);
+    const projectPath = resolveProjectDir(projectId, project.repoPath);
 
     await fs.mkdir(projectPath, { recursive: true });
 
@@ -906,11 +933,18 @@ class PreviewManager {
       // wait function already logged; ignore errors
     });
 
-    await updateProject(projectId, {
-      previewUrl: previewProcess.url,
-      previewPort: previewProcess.port,
-      status: 'running',
-    });
+    // Only mark running if the spawned process is still active and wasn't stopped/crashed
+    if (
+      this.processes.get(projectId) === previewProcess &&
+      previewProcess.status !== 'error' &&
+      previewProcess.status !== 'stopped'
+    ) {
+      await updateProject(projectId, {
+        previewUrl: previewProcess.url,
+        previewPort: previewProcess.port,
+        status: 'running',
+      });
+    }
 
     return this.toInfo(previewProcess);
   }

@@ -49,7 +49,22 @@ export async function GET(_request: Request, { params }: RouteContext) {
       return NextResponse.json({ success: false, error: 'Project not found' }, { status: 404 });
     }
 
-    const filePath = path.join(PROJECTS_DIR_ABSOLUTE, project_id, 'assets', filename);
+    if (
+      !filename ||
+      filename.includes('\0') ||
+      filename.includes('/') ||
+      filename.includes('\\') ||
+      filename === '.' ||
+      filename === '..'
+    ) {
+      return NextResponse.json({ success: false, error: 'Invalid filename' }, { status: 400 });
+    }
+
+    const assetsDir = path.resolve(PROJECTS_DIR_ABSOLUTE, project_id, 'assets');
+    const filePath = path.resolve(assetsDir, filename);
+    if (!filePath.startsWith(assetsDir + path.sep)) {
+      return NextResponse.json({ success: false, error: 'Invalid filename' }, { status: 400 });
+    }
     console.log('📸 Checking file path:', {
       filePath,
       exists: await fs.access(filePath).then(() => true).catch(() => false)
@@ -64,7 +79,6 @@ export async function GET(_request: Request, { params }: RouteContext) {
       });
 
       // Check if assets directory exists
-      const assetsDir = path.join(PROJECTS_DIR_ABSOLUTE, project_id, 'assets');
       const assetsDirExists = await fs.access(assetsDir).then(() => true).catch(() => false);
       console.log('📸 Assets directory exists:', assetsDirExists);
 

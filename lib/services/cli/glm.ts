@@ -3,7 +3,7 @@
  * Minimal Claude Agent SDK integration configured for Zhipu GLM models.
  */
 
-import { query } from '@anthropic-ai/claude-agent-sdk';
+import { query, type Options } from '@anthropic-ai/claude-agent-sdk';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -299,54 +299,39 @@ async function executeGLM(
     console.warn('[GLMService] Failed to load GLM settings:', error);
   }
 
-  const applyApiKey = (apiKey?: string) => {
-    const envUpdates: Record<string, string | undefined> = {};
+  const buildGlmEnvironment = (apiKey?: string): Record<string, string | undefined> => {
+    const env: Record<string, string | undefined> = { ...process.env };
+    const effectiveKey =
+      apiKey?.trim() ||
+      env.ZHIPU_API_KEY?.trim() ||
+      env.ZHIPUAI_API_KEY?.trim() ||
+      env.GLM_API_KEY?.trim() ||
+      env.ZAI_API_KEY?.trim();
 
-    if (apiKey) {
-      const apiKeyTargets = [
-        'ZHIPU_API_KEY',
-        'ZHIPUAI_API_KEY',
-        'GLM_API_KEY',
-        'ZAI_API_KEY',
-        'ANTHROPIC_AUTH_TOKEN',
-        'ANTHROPIC_API_KEY',
-      ];
-      for (const key of apiKeyTargets) {
-        envUpdates[key] = apiKey;
-      }
+    if (effectiveKey) {
+      env.ZHIPU_API_KEY = effectiveKey;
+      env.ZHIPUAI_API_KEY = effectiveKey;
+      env.GLM_API_KEY = effectiveKey;
+      env.ZAI_API_KEY = effectiveKey;
+      env.ANTHROPIC_AUTH_TOKEN = effectiveKey;
+      env.ANTHROPIC_API_KEY = effectiveKey;
     }
 
-    if (!process.env.ANTHROPIC_BASE_URL) {
-      envUpdates.ANTHROPIC_BASE_URL = GLM_ANTHROPIC_BASE_URL;
+    if (!env.ANTHROPIC_BASE_URL) {
+      env.ANTHROPIC_BASE_URL = GLM_ANTHROPIC_BASE_URL;
+    }
+    if (!env.API_TIMEOUT_MS) {
+      env.API_TIMEOUT_MS = GLM_API_TIMEOUT_MS;
+    }
+    if (!env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC) {
+      env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1';
+    }
+    const configuredMaxTokens = Number(env.GLM_MAX_OUTPUT_TOKENS);
+    if (Number.isFinite(configuredMaxTokens) && configuredMaxTokens > 0) {
+      env.CLAUDE_CODE_MAX_OUTPUT_TOKENS = String(Math.floor(configuredMaxTokens));
     }
 
-    if (!process.env.API_TIMEOUT_MS) {
-      envUpdates.API_TIMEOUT_MS = GLM_API_TIMEOUT_MS;
-    }
-
-    if (!process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC) {
-      envUpdates.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1';
-    }
-
-    const previousValues: Record<string, string | undefined> = {};
-    for (const [key, value] of Object.entries(envUpdates)) {
-      previousValues[key] = process.env[key];
-      if (value === undefined) {
-        delete process.env[key];
-      } else {
-        process.env[key] = value;
-      }
-    }
-
-    return () => {
-      for (const [key, previous] of Object.entries(previousValues)) {
-        if (previous === undefined) {
-          delete process.env[key];
-        } else {
-          process.env[key] = previous;
-        }
-      }
-    };
+    return env;
   };
 
   publishStatus(projectId, 'starting', requestId);
@@ -406,32 +391,33 @@ async function executeGLM(
     await persistToolMessage(projectId, content, baseMetadata, requestId, options);
   };
 
-  const maxOutputTokens = Number(process.env.GLM_MAX_OUTPUT_TOKENS ?? '3200');
-
-  const restoreApiKey = applyApiKey(configuredApiKey);
+  const glmEnv = buildGlmEnvironment(configuredApiKey);
 
   try {
     publishStatus(projectId, 'running', requestId);
 
+    const sdkOptions: Options = {
+      cwd: repoPath,
+      additionalDirectories: [repoPath],
+      model: normalizedModel,
+      resume: sessionId,
+      env: glmEnv,
+      settingSources: ['user'],
+      permissionMode: 'bypassPermissions',
+      allowDangerouslySkipPermissions: true,
+      stderr: (data: string) => {
+        const line = String(data).trimEnd();
+        if (line) {
+          if (stderrBuffer.length > 200) stderrBuffer.shift();
+          stderrBuffer.push(line);
+          console.error(`[GLMService][stderr] ${line}`);
+        }
+      },
+    };
+
     const response = query({
       prompt: promptWithContext,
-      options: {
-        workingDirectory: repoPath,
-        additionalDirectories: [repoPath],
-        model: normalizedModel,
-        resume: sessionId,
-        maxOutputTokens: Number.isFinite(maxOutputTokens) ? maxOutputTokens : 3200,
-        settingSources: ['user'],
-        permissionMode: 'bypassPermissions',
-        stderr: (data: string) => {
-          const line = String(data).trimEnd();
-          if (line) {
-            if (stderrBuffer.length > 200) stderrBuffer.shift();
-            stderrBuffer.push(line);
-            console.error(`[GLMService][stderr] ${line}`);
-          }
-        },
-      } as any,
+      options: sdkOptions,
     });
 
     for await (const message of response) {
@@ -743,12 +729,6 @@ async function executeGLM(
     );
 
     throw error instanceof Error ? error : new Error(errorMessage);
-  } finally {
-    try {
-      restoreApiKey();
-    } catch (cleanupError) {
-      console.warn('[GLMService] Failed to restore GLM API key env:', cleanupError);
-    }
   }
 }
 

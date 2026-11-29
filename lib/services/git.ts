@@ -73,6 +73,10 @@ function ensureGitignore(repoPath: string) {
   fs.writeFileSync(gitignorePath, nextContents, 'utf8');
 }
 
+function sanitizeGitText(text: string): string {
+  return text.replace(/(https?:\/\/)([^@\s/]+)@/gi, '$1***@');
+}
+
 function runGit(args: string[], cwd: string): string {
   const result = spawnSync('git', args, {
     cwd,
@@ -82,17 +86,25 @@ function runGit(args: string[], cwd: string): string {
   });
 
   if (result.error) {
-    throw new GitError(`Git command failed: ${result.error.message}`, result.stderr || result.stdout || undefined);
+    const rawOutput = result.stderr || result.stdout || undefined;
+    throw new GitError(
+      `Git command failed: ${sanitizeGitText(result.error.message)}`,
+      rawOutput ? sanitizeGitText(rawOutput) : undefined,
+    );
   }
 
   if (result.status !== 0) {
-    const output =
+    const rawOutput =
       (typeof result.stderr === 'string' && result.stderr.trim().length > 0
         ? result.stderr
         : typeof result.stdout === 'string'
         ? result.stdout
         : undefined);
-    throw new GitError(`Git command failed: git ${args.join(' ')}`, output);
+    const safeArgs = args.map(sanitizeGitText).join(' ');
+    throw new GitError(
+      `Git command failed: git ${safeArgs}`,
+      rawOutput ? sanitizeGitText(rawOutput) : undefined,
+    );
   }
 
   return result.stdout.trim();

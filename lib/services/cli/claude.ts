@@ -4,7 +4,7 @@
  * Interacts with projects using the Claude Agent SDK.
  */
 
-import { query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { query, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ClaudeSession, ClaudeResponse } from '@/types/backend';
 import { streamManager } from '../stream';
 import { serializeMessage, createRealtimeMessage } from '@/lib/serializers/chat';
@@ -580,9 +580,16 @@ export async function executeClaude(
   console.log(`========================================\n`);
 
   const configuredMaxTokens = Number(process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS);
-  const maxOutputTokens = Number.isFinite(configuredMaxTokens) && configuredMaxTokens > 0
-    ? configuredMaxTokens
-    : 4000;
+  const claudeEnv: Record<string, string | undefined> = { ...process.env };
+  if (Number.isFinite(configuredMaxTokens) && configuredMaxTokens > 0) {
+    claudeEnv.CLAUDE_CODE_MAX_OUTPUT_TOKENS = String(Math.floor(configuredMaxTokens));
+  }
+
+  const rawEffort = process.env.CLAUDE_CODE_EFFORT?.trim().toLowerCase();
+  const configuredEffort: Options['effort'] =
+    rawEffort === 'low' || rawEffort === 'medium' || rawEffort === 'high' || rawEffort === 'max'
+      ? rawEffort
+      : undefined;
 
   let hasMarkedTerminalStatus = false;
   let emittedCompletedStatus = false;
@@ -715,15 +722,16 @@ export async function executeClaude(
     // Start Claude Agent SDK query
     console.log(`[ClaudeService] 🤖 Querying Claude Agent SDK...`);
     console.log(`[ClaudeService] 📁 Working Directory: ${absoluteProjectPath}`);
-    const response = query({
-      prompt: instruction,
-      options: {
-        workingDirectory: absoluteProjectPath, // Work only in project folder (protects Claudable root)
-        additionalDirectories: [absoluteProjectPath],
-        model: resolvedModel,
-        resume: sessionId, // Resume previous session
-        permissionMode: 'bypassPermissions', // Auto-approve commands and edits
-        systemPrompt: `You are an expert web developer building a Next.js application.
+    const sdkOptions: Options = {
+      cwd: absoluteProjectPath, // Work only in project folder (protects Claudable root)
+      additionalDirectories: [absoluteProjectPath],
+      model: resolvedModel,
+      resume: sessionId, // Resume previous session
+      permissionMode: 'bypassPermissions', // Auto-approve commands and edits
+      allowDangerouslySkipPermissions: true,
+      env: claudeEnv,
+      ...(configuredEffort ? { effort: configuredEffort, thinking: { type: 'adaptive' } } : {}),
+      systemPrompt: `You are an expert web developer building a Next.js application.
 - Use Next.js 15 App Router
 - Use TypeScript
 - Use Tailwind CSS for styling
@@ -734,18 +742,21 @@ export async function executeClaude(
 - Never override ports or start your own development server processes. Rely on the managed preview service which assigns ports from the approved pool.
 - When sharing a preview link, read the actual NEXT_PUBLIC_APP_URL (e.g. from .env/.env.local or project metadata) instead of assuming a default port.
 - Prefer giving the user the live preview link that is actually running rather than written instructions.`,
-        maxOutputTokens,
-        // Capture SDK stderr so we can surface real errors instead of just exit code
-        stderr: (data: string) => {
-          const line = String(data).trimEnd();
-          if (!line) return;
-          // Keep only the last ~200 lines to avoid memory bloat
-          if (stderrBuffer.length > 200) stderrBuffer.shift();
-          stderrBuffer.push(line);
-          // Also mirror to server logs for live debugging
-          console.error(`[ClaudeSDK][stderr] ${line}`);
-        },
-      } as any,
+      // Capture SDK stderr so we can surface real errors instead of just exit code
+      stderr: (data: string) => {
+        const line = String(data).trimEnd();
+        if (!line) return;
+        // Keep only the last ~200 lines to avoid memory bloat
+        if (stderrBuffer.length > 200) stderrBuffer.shift();
+        stderrBuffer.push(line);
+        // Also mirror to server logs for live debugging
+        console.error(`[ClaudeSDK][stderr] ${line}`);
+      },
+    };
+
+    const response = query({
+      prompt: instruction,
+      options: sdkOptions,
     });
 
     let currentSessionId: string | undefined = sessionId;

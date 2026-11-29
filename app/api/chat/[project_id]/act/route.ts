@@ -49,17 +49,27 @@ function resolveAssetsPath(projectId: string): string {
   return path.join(PROJECTS_DIR_ABSOLUTE, projectId, 'assets');
 }
 
-function ensureAbsoluteAssetPath(projectId: string, inputPath: string): string {
+function ensureAbsoluteAssetPath(projectId: string, inputPath: string): string | null {
+  if (!inputPath || inputPath.includes('\0')) {
+    return null;
+  }
+  const projectBase = path.resolve(PROJECTS_DIR_ABSOLUTE, projectId);
+  const projectBasePrefix = projectBase + path.sep;
   const normalized = path.normalize(inputPath);
-  if (path.isAbsolute(normalized)) {
-    return normalized;
+  const candidate = path.isAbsolute(normalized)
+    ? path.resolve(normalized)
+    : (() => {
+        const fromCwd = path.resolve(process.cwd(), normalized);
+        if (fromCwd.startsWith(projectBasePrefix)) {
+          return fromCwd;
+        }
+        return path.resolve(projectBase, normalized);
+      })();
+
+  if (!candidate.startsWith(projectBasePrefix)) {
+    return null;
   }
-  const resolvedFromCwd = path.resolve(process.cwd(), normalized);
-  if (resolvedFromCwd.startsWith(PROJECTS_DIR_ABSOLUTE)) {
-    return resolvedFromCwd;
-  }
-  const projectBase = path.join(PROJECTS_DIR_ABSOLUTE, projectId);
-  return path.resolve(projectBase, normalized);
+  return candidate;
 }
 
 function resolveProjectRoot(projectId: string, repoPath?: string | null): string {
@@ -369,7 +379,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
     await updateProjectActivity(project_id);
 
-    const projectPath = project.repoPath || path.join(process.cwd(), 'projects', project_id);
+    const projectPath = project.repoPath || path.join(PROJECTS_DIR_ABSOLUTE, project_id);
 
     const existingSelected = normalizeModelId(project.preferredCli ?? 'claude', project.selectedModel ?? undefined);
 

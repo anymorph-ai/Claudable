@@ -1,8 +1,11 @@
+const path = require('path');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   productionBrowserSourceMaps: false,
   output: 'standalone',
+  outputFileTracingRoot: path.join(__dirname),
   // Disable critters optimizeCss to avoid missing module during build
   experimental: {
     optimizeCss: false,

@@ -14,6 +14,7 @@ import { MINIMAX_MODEL_DEFINITIONS } from '@/lib/constants/minimaxModels';
 import { CURSOR_MODEL_DEFINITIONS } from '@/lib/constants/cursorModels';
 
 const execAsync = promisify(exec);
+const CLI_CHECK_TIMEOUT_MS = 5_000;
 
 /**
  * Check Claude Code CLI installation
@@ -24,7 +25,7 @@ async function checkClaudeCodeCLI(): Promise<{
   error?: string;
 }> {
   try {
-    const { stdout } = await execAsync('claude --version');
+    const { stdout } = await execAsync('claude --version', { timeout: CLI_CHECK_TIMEOUT_MS });
     const version = stdout.trim();
     return {
       installed: true,
@@ -45,7 +46,7 @@ async function checkCodexCLI(): Promise<{
 }> {
   const executable = process.platform === 'win32' ? 'codex.cmd' : 'codex';
   try {
-    const { stdout } = await execAsync(`${executable} --version`);
+    const { stdout } = await execAsync(`${executable} --version`, { timeout: CLI_CHECK_TIMEOUT_MS });
     const version = stdout.trim();
     return {
       installed: true,
@@ -66,7 +67,7 @@ async function checkCursorCLI(): Promise<{
 }> {
   const executable = process.platform === 'win32' ? 'cursor-agent.cmd' : 'cursor-agent';
   try {
-    const { stdout, stderr } = await execAsync(`${executable} --version`);
+    const { stdout, stderr } = await execAsync(`${executable} --version`, { timeout: CLI_CHECK_TIMEOUT_MS });
     const output = `${stdout.trim()} ${stderr.trim()}`.trim();
     const version = output.length > 0 ? output : 'installed';
     return {
@@ -88,7 +89,7 @@ async function checkQwenCLI(): Promise<{
 }> {
   const executable = process.platform === 'win32' ? 'qwen.cmd' : 'qwen';
   try {
-    const { stdout } = await execAsync(`${executable} --version`);
+    const { stdout } = await execAsync(`${executable} --version`, { timeout: CLI_CHECK_TIMEOUT_MS });
     const version = stdout.trim();
     return {
       installed: true,
@@ -139,8 +140,14 @@ export async function GET() {
       },
     };
 
-    // Check Claude Code CLI installation
-    const claudeStatus = await checkClaudeCodeCLI();
+    // Check all CLI installations in parallel
+    const [claudeStatus, codexStatus, cursorStatus, qwenStatus] = await Promise.all([
+      checkClaudeCodeCLI(),
+      checkCodexCLI(),
+      checkCursorCLI(),
+      checkQwenCLI(),
+    ]);
+
     status.claude = {
       installed: claudeStatus.installed,
       version: claudeStatus.version,
@@ -148,7 +155,6 @@ export async function GET() {
       error: claudeStatus.error,
     };
 
-    const codexStatus = await checkCodexCLI();
     status.codex = {
       installed: codexStatus.installed,
       version: codexStatus.version,
@@ -157,7 +163,6 @@ export async function GET() {
       models: CODEX_MODEL_DEFINITIONS.map(model => model.id),
     };
 
-    const cursorStatus = await checkCursorCLI();
     status.cursor = {
       installed: cursorStatus.installed,
       version: cursorStatus.version,
@@ -166,7 +171,6 @@ export async function GET() {
       models: CURSOR_MODEL_DEFINITIONS.map((model) => model.id),
     };
 
-    const qwenStatus = await checkQwenCLI();
     status.qwen = {
       installed: qwenStatus.installed,
       version: qwenStatus.version,

@@ -61,6 +61,14 @@ export function normalizeModelId(cli: string | null | undefined, model?: string 
       return normalizeGLMModelId(model);
     case 'minimax':
       return normalizeMiniMaxModelId(model);
+    case 'gemini': {
+      const trimmed = model?.trim();
+      if (!trimmed) return DEFAULT_MODELS.gemini;
+      const match = MODEL_DEFINITIONS.gemini.find(
+        (def) => def.id.toLowerCase() === trimmed.toLowerCase(),
+      );
+      return match ? match.id : trimmed;
+    }
     case 'claude':
     default:
       return normalizeClaudeModelId(model);
@@ -83,6 +91,11 @@ export function getModelDisplayName(cli: string | null | undefined, modelId?: st
       return getGLMModelDisplayName(modelId);
     case 'minimax':
       return getMiniMaxModelDisplayName(modelId);
+    case 'gemini': {
+      const normalized = normalizeModelId('gemini', modelId);
+      const match = MODEL_DEFINITIONS.gemini.find((def) => def.id === normalized);
+      return match?.name ?? normalized;
+    }
     case 'claude':
     default:
       return getClaudeModelDisplayName(normalizeClaudeModelId(modelId));

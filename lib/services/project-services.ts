@@ -94,8 +94,20 @@ export async function updateProjectServiceData(
     where: { projectId, provider },
   });
 
+  let existingData: Record<string, unknown> = {};
+  if (existing?.serviceData) {
+    try {
+      const parsed = JSON.parse(existing.serviceData);
+      if (parsed && typeof parsed === 'object') {
+        existingData = parsed as Record<string, unknown>;
+      }
+    } catch {
+      existingData = {};
+    }
+  }
+
   const nextData = {
-    ...(existing ? (existing.serviceData ? JSON.parse(existing.serviceData) : {}) : {}),
+    ...existingData,
     ...patch,
   };
 

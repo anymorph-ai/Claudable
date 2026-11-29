@@ -22,6 +22,7 @@ export function buildMiniMaxQueryOptions(
     env: buildMiniMaxEnvironment(normalized, apiKey, getMiniMaxBaseUrl(inherited), inherited.MINIMAX_API_TIMEOUT_MS?.trim() || '3000000', inherited),
     settingSources: ['user'],
     permissionMode: 'bypassPermissions',
+    allowDangerouslySkipPermissions: true,
   };
 }
 

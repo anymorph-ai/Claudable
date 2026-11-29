@@ -40,7 +40,9 @@ export async function POST(request: Request, { params }: RouteContext) {
     await fs.mkdir(projectAssetsPath, { recursive: true });
 
     const originalName = file.name || 'image.png';
-    const extension = path.extname(originalName) || '.png';
+    const rawExt = path.extname(path.basename(originalName)).toLowerCase();
+    const ALLOWED_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif']);
+    const extension = ALLOWED_IMAGE_EXTENSIONS.has(rawExt) ? rawExt : '.png';
     const uniqueName = `${randomUUID()}${extension}`;
     const absolutePath = path.join(projectAssetsPath, uniqueName);
     const resolvedAbsolutePath = path.resolve(absolutePath);

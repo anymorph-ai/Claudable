@@ -44,19 +44,33 @@ async function resolveSafePath(base: string, target: string): Promise<string> {
   const normalizedBase = path.resolve(base);
   const resolvedTarget = path.resolve(normalizedBase, target);
 
-  // Validate base path exists
+  // Validate base path exists and resolve realpath to guard against symlink escapes
+  let realBase: string;
   try {
-    await fs.access(normalizedBase);
+    realBase = await fs.realpath(normalizedBase);
   } catch {
     throw new FileBrowserError('Base path does not exist', 400);
   }
 
-  // Validate path is within base directory
+  // Validate lexical path is within base directory
   if (
     resolvedTarget !== normalizedBase &&
     !resolvedTarget.startsWith(normalizedBase + path.sep)
   ) {
     throw new FileBrowserError('Path traversal not allowed', 400);
+  }
+
+  // If the target exists, verify its realpath also stays within realBase
+  try {
+    const realTarget = await fs.realpath(resolvedTarget);
+    if (realTarget !== realBase && !realTarget.startsWith(realBase + path.sep)) {
+      throw new FileBrowserError('Path traversal not allowed', 400);
+    }
+  } catch (error) {
+    if (error instanceof FileBrowserError) {
+      throw error;
+    }
+    // Missing target will be handled by caller with 404
   }
 
   return resolvedTarget;
