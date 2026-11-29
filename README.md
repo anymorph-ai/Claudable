@@ -80,15 +80,15 @@ Claudable supports **6 active AI coding agents** out of the box—switch agents 
 
 | Agent | Featured Models | Notes |
 | --- | --- | --- |
-| **Claude Code** *(Recommended)* | Claude Opus 4.7, Opus 4.6, Sonnet 4.6 *(default)*, Haiku 4.5 | Extended Thinking toggle, multimodal images, token streaming |
-| **Codex CLI** | GPT-5 *(default)*, GPT-4o, GPT-4o Mini, o1 | OpenAI coding agent via ChatGPT subscription or API |
-| **Cursor CLI** | GPT-5 *(default)*, Claude Sonnet 4, Sonnet 4 Thinking | Multi-model Cursor Agent router |
-| **Qwen Code** | Qwen3 Coder Plus *(default)*, Qwen3 Coder Pro, Qwen3 Coder | Apache 2.0 open-source CLI |
-| **Z.AI GLM** | GLM 4.6 | Cost-efficient coding runtime via Claude Code SDK |
+| **Claude Code** *(Recommended)* | Claude Fable 5.2, Opus 5.5, Sonnet 5.5 *(default)*, Haiku 5.5 | Extended Thinking toggle, multimodal images, token streaming |
+| **Codex CLI** | Codex default *(default, uses your account's model)*, GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna | OpenAI coding agent via ChatGPT subscription or API |
+| **Cursor CLI** | Auto *(default)*, Composer 2.5, Claude Opus 5.5, Claude Sonnet 5.5, GPT-5.6 Sol | Multi-model Cursor Agent router |
+| **Qwen Code** | Qwen default *(default, uses your sign-in's model)*, Qwen3.8 Max, Qwen3.7 Max, Qwen3 Coder Plus | Apache 2.0 open-source CLI |
+| **Z.AI GLM** | GLM-5.4 *(default)*, GLM-5.3, GLM-5.3-Flash | Cost-efficient coding runtime via Claude Code SDK |
 | **MiniMax CLI** | MiniMax M3.1 Flash *(default)*, MiniMax M3 | 1M context, multimodal images, adaptive thinking |
 
 ### Claude Code (Recommended)
-**[Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup)** — Anthropic's agentic coding CLI supporting Claude Opus 4.7, Opus 4.6, Sonnet 4.6, and Haiku 4.5.
+**[Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup)** — Anthropic's agentic coding CLI supporting Claude Fable 5.2, Opus 5.5, Sonnet 5.5, and Haiku 5.5.
 - **Pricing**: Included with Claude Pro/Max/Team/Enterprise plans, or Anthropic API key
 - **Installation**:
   ```bash
@@ -97,7 +97,7 @@ Claudable supports **6 active AI coding agents** out of the box—switch agents 
   ```
 
 ### Codex CLI
-**[Codex CLI](https://github.com/openai/codex)** — OpenAI's coding agent with GPT-5 support.
+**[Codex CLI](https://github.com/openai/codex)** — OpenAI's coding agent with GPT-6.2 Astra, GPT-6.2 Sol, and other GPT models.
 - **Pricing**: Included with ChatGPT Plus/Pro/Business/Edu/Enterprise plans (from $20/month)
 - **Installation**:
   ```bash
@@ -115,17 +115,17 @@ Claudable supports **6 active AI coding agents** out of the box—switch agents 
   ```
 
 ### Qwen Code
-**[Qwen Code](https://github.com/QwenLM/qwen-code)** — Alibaba's open-source CLI for Qwen3 Coder models.
-- **Pricing**: Free and open-source (Apache 2.0)
+**[Qwen Code](https://github.com/QwenLM/qwen-code)** — Alibaba's open-source CLI for Qwen models.
+- **Pricing**: The CLI is open source (Apache 2.0). Models need a Qwen Account subscription, an Alibaba Cloud Coding Plan, or an API key because the free Qwen OAuth tier ended on 2026-04-15.
 - **Installation**:
   ```bash
   npm install -g @qwen-code/qwen-code@latest
   qwen --version
   ```
 
-### Z.AI GLM-4.6
-**[Z.AI GLM-4.6](https://z.ai/subscribe)** — Zhipu AI's coding agent powered by GLM-4.6.
-- **Pricing**: From $3/month (GLM Coding Lite) to $30/month (GLM Coding Max)
+### Z.AI GLM
+**[Z.AI GLM Coding Plan](https://z.ai/subscribe)** — Runs GLM-5.4, GLM-5.3, and GLM-5.3-Flash through the Claude Agent SDK runtime.
+- **Pricing**: Lite, Pro, and Max plans from $18/month
 - **Installation**: See [Quick Start Guide](https://docs.z.ai/devpack/quick-start)
 
 ### MiniMax CLI

@@ -1,8 +1,8 @@
 export type ClaudeModelId =
-  | 'claude-opus-4-7'
-  | 'claude-opus-4-6'
-  | 'claude-sonnet-4-6'
-  | 'claude-haiku-4-5-20251001';
+  | 'claude-fable-5-2'
+  | 'claude-opus-5-5'
+  | 'claude-sonnet-5-5'
+  | 'claude-haiku-5-5';
 
 export interface ClaudeModelDefinition {
   id: ClaudeModelId;
@@ -18,61 +18,88 @@ export interface ClaudeModelDefinition {
 
 export const CLAUDE_MODEL_DEFINITIONS: ClaudeModelDefinition[] = [
   {
-    id: 'claude-opus-4-7',
-    name: 'Claude Opus 4.7',
-    description: 'Latest flagship Opus model for complex reasoning and agentic coding',
+    id: 'claude-fable-5-2',
+    name: 'Claude Fable 5.2',
+    description: 'For demanding reasoning and long-horizon agentic work',
     supportsImages: true,
     aliases: [
-      'claude-opus-4-7',
-      'claude-opus-4.7',
-      'opus-4-7',
-      'opus-4.7',
+      'claude-fable-5-2',
+      'claude-fable-5.2',
+      'claude-fable',
+      'fable-5-2',
+      'fable-5.2',
+      'fable',
+      // Earlier versions
+      'claude-fable-5-1',
+      'claude-fable-5.1',
+      'claude-fable-5',
+      'fable-5-1',
+      'fable-5.1',
+      'fable-5',
     ],
   },
   {
-    id: 'claude-opus-4-6',
-    name: 'Claude Opus 4.6',
-    description: 'The most intelligent model for building agents and coding',
+    id: 'claude-opus-5-5',
+    name: 'Claude Opus 5.5',
+    description: 'For long-running agentic coding and knowledge work',
     supportsImages: true,
     aliases: [
+      'claude-opus-5-5',
+      'claude-opus-5.5',
+      'claude-opus',
+      'opus-5-5',
+      'opus-5.5',
+      'opus',
+      // Earlier versions
+      'claude-opus-5',
+      'claude-opus-4-8',
+      'claude-opus-4.8',
+      'claude-opus-4-7',
+      'claude-opus-4.7',
       'claude-opus-4-6',
       'claude-opus-4.6',
-      'claude-opus-4',
-      'claude-opus',
-      'opus-4-6',
-      'opus-4.6',
-      'opus-4',
-      'opus',
-      // Legacy aliases
       'claude-opus-4-5-20251101',
       'claude-opus-4-5',
       'claude-opus-4.5',
       'claude-opus-4-1-20250805',
       'claude-opus-4-1',
       'claude-opus-4.1',
+      'claude-opus-4',
+      'opus-5',
+      'opus-4-7',
+      'opus-4.7',
+      'opus-4-6',
+      'opus-4.6',
+      'opus-4',
       'claude-3-opus',
       'claude-3-opus-20240229',
       'claude-3-opus-latest',
     ],
   },
   {
-    id: 'claude-sonnet-4-6',
-    name: 'Claude Sonnet 4.6',
+    id: 'claude-sonnet-5-5',
+    name: 'Claude Sonnet 5.5',
     description: 'The best combination of speed and intelligence',
     supportsImages: true,
     aliases: [
+      'claude-sonnet-5-5',
+      'claude-sonnet-5.5',
+      'claude-sonnet',
+      'sonnet-5-5',
+      'sonnet-5.5',
+      'sonnet',
+      // Earlier versions
+      'claude-sonnet-5',
       'claude-sonnet-4-6',
       'claude-sonnet-4.6',
-      'claude-sonnet-4',
-      'claude-sonnet',
-      'sonnet-4-6',
-      'sonnet-4.6',
-      'sonnet-4',
-      'sonnet',
-      // Legacy aliases
       'claude-sonnet-4-5-20250929',
       'claude-sonnet-4-5',
       'claude-sonnet-4.5',
+      'claude-sonnet-4',
+      'sonnet-5',
+      'sonnet-4-6',
+      'sonnet-4.6',
+      'sonnet-4',
       'claude-3.5-sonnet',
       'claude-3-5-sonnet',
       'claude-3-5-sonnet-20241022',
@@ -80,21 +107,26 @@ export const CLAUDE_MODEL_DEFINITIONS: ClaudeModelDefinition[] = [
     ],
   },
   {
-    id: 'claude-haiku-4-5-20251001',
-    name: 'Claude Haiku 4.5',
-    description: 'The fastest model with near-frontier intelligence',
+    id: 'claude-haiku-5-5',
+    name: 'Claude Haiku 5.5',
+    description: 'For high-volume, latency-sensitive tasks',
     supportsImages: true,
     aliases: [
+      'claude-haiku-5-5',
+      'claude-haiku-5.5',
+      'claude-haiku',
+      'haiku-5-5',
+      'haiku-5.5',
+      'haiku',
+      // Earlier versions
       'claude-haiku-4-5-20251001',
       'claude-haiku-4-5',
       'claude-haiku-4.5',
       'claude-haiku-4',
-      'claude-haiku',
       'haiku-4-5-20251001',
       'haiku-4-5',
       'haiku-4.5',
       'haiku-4',
-      'haiku',
       'claude-3-haiku',
       'claude-3-haiku-20240307',
       'claude-3-haiku-latest',
@@ -103,7 +135,7 @@ export const CLAUDE_MODEL_DEFINITIONS: ClaudeModelDefinition[] = [
   },
 ];
 
-export const CLAUDE_DEFAULT_MODEL: ClaudeModelId = 'claude-sonnet-4-6';
+export const CLAUDE_DEFAULT_MODEL: ClaudeModelId = 'claude-sonnet-5-5';
 
 const CLAUDE_MODEL_ALIAS_MAP: Record<string, ClaudeModelId> = CLAUDE_MODEL_DEFINITIONS.reduce(
   (map, definition) => {
