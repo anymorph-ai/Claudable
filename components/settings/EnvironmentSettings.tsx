@@ -3,6 +3,7 @@
  * Manage environment variables
  */
 import React, { useState, useEffect, useCallback } from 'react';
+import { Pencil, Trash2 } from 'lucide-react';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
@@ -121,7 +122,7 @@ export function EnvironmentSettings({ projectId }: EnvironmentSettingsProps) {
         {/* Variables List */}
         <div className="space-y-2 mb-6">
           {isLoading ? (
-            <div className="text-gray-500">Loading...</div>
+            <div className="animate-delayed-fade-in text-sm text-gray-500">Loading…</div>
           ) : variables.length === 0 ? (
             <div className="text-gray-500 text-sm">No environment variables configured</div>
           ) : (
@@ -154,13 +155,13 @@ export function EnvironmentSettings({ projectId }: EnvironmentSettingsProps) {
                     />
                     <button
                       onClick={() => handleUpdate(index, variable)}
-                      className="px-3 py-1 text-sm bg-green-500 text-white rounded hover:bg-green-600"
+                      className="rounded-lg bg-gray-900 px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-gray-700"
                     >
                       Save
                     </button>
                     <button
                       onClick={() => setEditingIndex(null)}
-                      className="px-3 py-1 text-sm bg-gray-400 text-white rounded hover:bg-gray-500"
+                      className="rounded-lg px-3 py-1 text-sm text-gray-600 transition-colors hover:bg-gray-100"
                     >
                       Cancel
                     </button>
@@ -175,27 +176,23 @@ export function EnvironmentSettings({ projectId }: EnvironmentSettingsProps) {
                       {variable.isSecret ? '••••••••' : variable.value}
                     </span>
                     {variable.isSecret && (
-                      <span className="text-xs px-2 py-1 bg-yellow-100 text-yellow-700 rounded">
+                      <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
                         Secret
                       </span>
                     )}
                     <button
                       onClick={() => setEditingIndex(index)}
-                      className="p-1 text-gray-400 hover:text-gray-600 "
+                      className="p-1 text-gray-400 hover:text-gray-600"
+                      title="Edit"
                     >
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
-                              d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                      </svg>
+                      <Pencil size={15} />
                     </button>
                     <button
                       onClick={() => handleDelete(index, variable.key)}
-                      className="p-1 text-red-400 hover:text-red-600"
+                      className="p-1 text-gray-400 hover:text-red-600"
+                      title="Delete"
                     >
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
-                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
+                      <Trash2 size={15} />
                     </button>
                   </>
                 )}

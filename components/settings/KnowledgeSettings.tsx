@@ -105,7 +105,7 @@ export function KnowledgeSettings({ projectId }: KnowledgeSettingsProps) {
                 type="button"
                 onClick={handleSave}
                 disabled={!isDirty || isSaving}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-black text-white hover:bg-gray-800 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed transition-colors"
+                className="px-4 py-2 rounded-lg text-sm font-medium bg-gray-900 text-white hover:bg-gray-700 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed transition-colors"
               >
                 {isSaving ? 'Saving…' : 'Save Knowledge'}
               </button>

@@ -77,8 +77,6 @@ export default function ServiceConnectionModal({
         setSavedToken(savedTokenData);
         setToken('');
         setShowTokenInput(false);
-        // Use a more elegant notification instead of alert
-        console.log('Token saved successfully!');
       } else {
         const error = await response.text();
         alert(`Failed to save token: ${error}`);
@@ -235,7 +233,7 @@ export default function ServiceConnectionModal({
           instructions: [
             "Go to GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)",
             "Click 'Generate new token' → 'Generate new token (classic)'",
-            "Enter a descriptive name (e.g., 'Clovable Integration')",
+            "Enter a descriptive name (e.g., 'Claudable Integration')",
             "Select expiration (recommend 'No expiration' for development)",
             "Select scopes: 'repo' (full repository access) and 'user' (user profile access)",
             "Click 'Generate token' and copy the token immediately (you won't see it again!)",
@@ -264,7 +262,7 @@ export default function ServiceConnectionModal({
           instructions: [
             "Go to Supabase Dashboard → Account → Access Tokens",
             "Click 'Generate new token'",
-            "Enter a descriptive name (e.g., 'Clovable Integration')",
+            "Enter a descriptive name (e.g., 'Claudable Integration')",
             "Select appropriate expiration date (or no expiration for development)",
             "Click 'Generate token' and copy it immediately",
             "Paste the token below and click 'Save Token'"
@@ -285,7 +283,7 @@ export default function ServiceConnectionModal({
           instructions: [
             "Go to Vercel Dashboard → Settings → Tokens",
             "Click 'Create Token'",
-            "Enter a descriptive name (e.g., 'Clovable Integration')",
+            "Enter a descriptive name (e.g., 'Claudable Integration')",
             "Select appropriate scope (recommend 'Full Access' for development)",
             "Set expiration date or select 'No Expiration'",
             "Click 'Create Token' and copy the token immediately",
@@ -307,11 +305,11 @@ export default function ServiceConnectionModal({
         className="fixed inset-0 z-50 flex items-center justify-center p-4"
       >
         <div 
-          className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+          className="absolute inset-0 bg-gray-900/30 backdrop-blur-[2px]"
           onClick={onClose}
         />
         
-        <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-auto">
+        <div className="relative bg-white rounded-2xl border border-gray-200 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-auto">
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -325,7 +323,7 @@ export default function ServiceConnectionModal({
                   {providerInfo.icon}
                 </div>
                 <div>
-                  <h2 className="text-xl font-semibold text-gray-900 ">
+                  <h2 className="text-base font-semibold text-gray-900">
                     {providerInfo.title} {providerInfo.tokenName}
                   </h2>
                   <p className="text-sm text-gray-600 ">
@@ -519,7 +517,7 @@ export default function ServiceConnectionModal({
                   <button
                     onClick={handleSaveToken}
                     disabled={isLoading || !token.trim()}
-                    className="w-full px-4 py-3 bg-gray-900 hover:bg-gray-700 text-white rounded-lg font-medium transition-all duration-200 shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-3 bg-gray-900 hover:bg-gray-700 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isLoading ? 'Saving Token...' : 'Save Token'}
                   </button>

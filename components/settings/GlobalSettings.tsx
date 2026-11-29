@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { AnimatePresence } from 'framer-motion';
 import { MotionDiv } from '@/lib/motion';
 import ServiceConnectionModal from '@/components/modals/ServiceConnectionModal';
-import { FaCog } from 'react-icons/fa';
+import { AlertCircle, CheckCircle2, Copy, X } from 'lucide-react';
 import { useGlobalSettings } from '@/contexts/GlobalSettingsContext';
 import { getModelDefinitionsForCli, normalizeModelId } from '@/lib/constants/cliModels';
 import { fetchCliStatusSnapshot, createCliStatusFallback } from '@/hooks/useCLI';
@@ -18,7 +18,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 interface GlobalSettingsProps {
   isOpen: boolean;
   onClose: () => void;
-  initialTab?: 'general' | 'ai-agents' | 'services' | 'about';
+  initialTab?: 'ai-agents' | 'services' | 'about';
 }
 
 interface CLIOption {
@@ -27,7 +27,6 @@ interface CLIOption {
   icon: string;
   description: string;
   models: { id: string; name: string; }[];
-  color: string;
   brandColor: string;
   downloadUrl: string;
   installCommand: string;
@@ -43,7 +42,6 @@ const CLI_OPTIONS: CLIOption[] = [
     name: 'Claude Code',
     icon: '/claude.png',
     description: 'Anthropic Claude with advanced reasoning',
-    color: 'from-orange-500 to-red-600',
     brandColor: '#DE7356',
     downloadUrl: 'https://docs.anthropic.com/en/docs/claude-code/overview',
     installCommand: 'npm install -g @anthropic-ai/claude-code',
@@ -58,7 +56,6 @@ const CLI_OPTIONS: CLIOption[] = [
     name: 'Codex CLI',
     icon: '/oai.png',
     description: 'OpenAI Codex agent with GPT models',
-    color: 'from-slate-900 to-gray-700',
     brandColor: '#000000',
     downloadUrl: 'https://github.com/openai/codex',
     installCommand: 'npm install -g @openai/codex',
@@ -73,7 +70,6 @@ const CLI_OPTIONS: CLIOption[] = [
     name: 'Gemini',
     icon: '/gemini.png',
     description: 'Google Gemini agent through the Antigravity CLI',
-    color: 'from-blue-400 to-purple-600',
     brandColor: '#4285F4',
     downloadUrl: 'https://antigravity.google/docs/getting-started?tab=cli',
     installCommand: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
@@ -88,7 +84,6 @@ const CLI_OPTIONS: CLIOption[] = [
     name: 'OpenCode',
     icon: '/opencode.svg',
     description: 'Open-source coding agent for models from many providers',
-    color: 'from-neutral-800 to-neutral-500',
     brandColor: '#1F1F1F',
     downloadUrl: 'https://opencode.ai/docs/',
     installCommand: 'curl -fsSL https://opencode.ai/v2/install | bash',
@@ -100,7 +95,11 @@ const CLI_OPTIONS: CLIOption[] = [
   },
 ];
 
-// Global settings are provided by context
+const SERVICE_LABELS: Record<string, string> = {
+  github: 'GitHub',
+  supabase: 'Supabase',
+  vercel: 'Vercel',
+};
 
 interface ServiceToken {
   id: string;
@@ -111,8 +110,8 @@ interface ServiceToken {
   last_used?: string;
 }
 
-export default function GlobalSettings({ isOpen, onClose, initialTab = 'general' }: GlobalSettingsProps) {
-  const [activeTab, setActiveTab] = useState<'general' | 'ai-agents' | 'services' | 'about'>(initialTab);
+export default function GlobalSettings({ isOpen, onClose, initialTab = 'ai-agents' }: GlobalSettingsProps) {
+  const [activeTab, setActiveTab] = useState<'ai-agents' | 'services' | 'about'>(initialTab);
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<'github' | 'supabase' | 'vercel' | null>(null);
   const [tokens, setTokens] = useState<{ [key: string]: ServiceToken | null }>({
@@ -260,7 +259,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
       
       setSaveMessage({ 
         type: 'success', 
-        text: 'Settings saved successfully!' 
+        text: 'Saved' 
       });
       // make sure context stays in sync
       try {
@@ -274,7 +273,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
       console.error('Failed to save global settings:', error);
       setSaveMessage({ 
         type: 'error', 
-        text: 'Failed to save settings. Please try again.' 
+        text: 'Could not save settings' 
       });
       
       // Clear error message after 5 seconds
@@ -346,45 +345,33 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
     <AnimatePresence>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div 
-          className="absolute inset-0 bg-black/60 backdrop-blur-md"
+          className="absolute inset-0 bg-gray-900/30 backdrop-blur-[2px]"
           onClick={onClose}
         />
         
         <MotionDiv 
-          className="relative bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[700px] border border-gray-200 flex flex-col"
+          className="relative bg-white rounded-2xl shadow-xl w-full max-w-5xl h-[700px] border border-gray-200 flex flex-col"
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
           transition={{ duration: 0.2 }}
         >
           {/* Header */}
-          <div className="p-5 border-b border-gray-200 ">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="text-gray-600 ">
-                  <FaCog size={20} />
-                </span>
-                <div>
-                  <h2 className="text-xl font-semibold text-gray-900 ">Global Settings</h2>
-                  <p className="text-sm text-gray-600 ">Configure your Claudable preferences</p>
-                </div>
-              </div>
-              <button
-                onClick={onClose}
-                className="text-gray-600 hover:text-gray-900 transition-colors p-1 hover:bg-gray-100 rounded-lg"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                </svg>
-              </button>
-            </div>
+          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
+            <h2 className="text-base font-semibold text-gray-900">Global Settings</h2>
+            <button
+              onClick={onClose}
+              className="rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
+              aria-label="Close"
+            >
+              <X size={18} />
+            </button>
           </div>
 
           {/* Tab Navigation */}
           <div className="border-b border-gray-200 ">
             <nav className="flex px-5">
               {[
-                { id: 'general' as const, label: 'General' },
                 { id: 'ai-agents' as const, label: 'AI Agents' },
                 { id: 'services' as const, label: 'Services' },
                 { id: 'about' as const, label: 'About' }
@@ -394,7 +381,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                   onClick={() => setActiveTab(tab.id)}
                   className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-all ${
                     activeTab === tab.id
-                      ? 'border-[#DE7356] text-gray-900 '
+                      ? 'border-brand-500 text-gray-900 '
                       : 'border-transparent text-gray-600 hover:text-gray-700 hover:border-gray-300 '
                   }`}
                 >
@@ -406,78 +393,30 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
 
           {/* Tab Content */}
           <div className="flex-1 p-6 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent">
-            {activeTab === 'general' && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-lg font-medium text-gray-900 mb-4">Preferences</h3>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200">
-                      <div>
-                        <p className="font-medium text-gray-900">Auto-save projects</p>
-                        <p className="text-sm text-gray-600">Automatically save changes to projects</p>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input type="checkbox" className="sr-only peer" defaultChecked />
-                        <div className="w-11 h-6 bg-white rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#DE7356]"></div>
-                      </label>
-                    </div>
-                    
-                    <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200">
-                      <div>
-                        <p className="font-medium text-gray-900 ">Show file extensions</p>
-                        <p className="text-sm text-gray-600 ">Display file extensions in code explorer</p>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input type="checkbox" className="sr-only peer" defaultChecked />
-                        <div className="w-11 h-6 bg-white rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#DE7356]"></div>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
             {activeTab === 'ai-agents' && (
               <div className="space-y-6">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div>
-                      <h3 className="text-lg font-medium text-gray-900 mb-1">CLI Agents</h3>
-                      <p className="text-sm text-gray-600 ">
-                        Manage your AI coding assistants
-                      </p>
-                    </div>
-                    {/* Inline Default CLI Selector */}
-                    <div className="flex items-center gap-2 ml-6 pl-6 border-l border-gray-200 ">
-                      <span className="text-sm text-gray-600 ">Default:</span>
-                      <select
-                        value={globalSettings.default_cli}
-                        onChange={(e) => setDefaultCLI(e.target.value)}
-                        className="pl-3 pr-8 py-1.5 text-xs font-medium border border-gray-200/50 rounded-full bg-transparent hover:bg-gray-50 hover:border-gray-300/50 text-gray-700 focus:outline-none focus:ring-0 transition-colors cursor-pointer"
-                      >
-                        {CLI_OPTIONS.filter(cli => cliStatus[cli.id]?.installed && cli.enabled !== false).map(cli => (
-                          <option key={cli.id} value={cli.id}>
-                            {cli.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-gray-600 ">Default agent</span>
+                    <select
+                      value={globalSettings.default_cli}
+                      onChange={(e) => setDefaultCLI(e.target.value)}
+                      className="pl-3 pr-8 py-1.5 text-xs font-medium border border-gray-200/50 rounded-full bg-transparent hover:bg-gray-50 hover:border-gray-300/50 text-gray-700 focus:outline-none focus:ring-0 transition-colors cursor-pointer"
+                    >
+                      {CLI_OPTIONS.filter(cli => cliStatus[cli.id]?.installed && cli.enabled !== false).map(cli => (
+                        <option key={cli.id} value={cli.id}>
+                          {cli.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="flex items-center gap-3">
                     {saveMessage && (
-                      <div className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm ${
-                        saveMessage.type === 'success' 
-                          ? 'bg-green-100 text-green-700 '
-                          : 'bg-red-100 text-red-700 '
-                      }`}>
+                      <div role="status" className="flex items-center gap-1.5 text-xs text-gray-600">
                         {saveMessage.type === 'success' ? (
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                          </svg>
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                         ) : (
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                          </svg>
+                          <AlertCircle className="h-3.5 w-3.5 text-red-600" />
                         )}
                         {saveMessage.text}
                       </div>
@@ -589,7 +528,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                                 setSelectedCLI(cli);
                                 setInstallModalOpen(true);
                               }}
-                              className="w-full px-3 py-1.5 border-2 border-gray-900 rounded-full bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold transition-all transform hover:scale-105"
+                              className="w-full rounded-full bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-gray-800"
                             >
                               View Guide
                             </button>
@@ -604,137 +543,65 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
             )}
 
             {activeTab === 'services' && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-lg font-medium text-gray-900 mb-4">Service Tokens</h3>
-                  <p className="text-sm text-gray-600 mb-6">
-                    Configure your API tokens for external services. These tokens are stored encrypted and used across all projects.
-                  </p>
-                  
-                  <div className="space-y-4">
-                    {Object.entries(tokens).map(([provider, token]) => (
-                      <div key={provider} className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200 ">
-                        <div className="flex items-center gap-3">
-                          <div className="text-gray-700 ">
-                            {getProviderIcon(provider)}
-                          </div>
-                          <div>
-                            <p className="font-medium text-gray-900 capitalize">{provider}</p>
-                            <p className="text-sm text-gray-600 ">
-                              {token ? (
-                                <>
-                                  Token configured • Added {new Date(token.created_at).toLocaleDateString()}
-                                </>
-                              ) : (
-                                'Token not configured'
-                              )}
-                            </p>
-                          </div>
+              <div className="space-y-4">
+                <p className="text-sm text-gray-600">
+                  Tokens are stored encrypted and shared by all projects. Each project picks its repository and services in Project Settings.
+                </p>
+
+                <div className="divide-y divide-gray-200 rounded-xl border border-gray-200">
+                  {Object.entries(tokens).map(([provider, token]) => (
+                    <div key={provider} className="flex items-center justify-between gap-4 px-4 py-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="text-gray-700">
+                          {getProviderIcon(provider)}
                         </div>
-                        
-                        <div className="flex items-center gap-2">
-                          {token && (
-                            <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-                          )}
-                          <button
-                            onClick={() => handleServiceClick(provider as 'github' | 'supabase' | 'vercel')}
-                            className="px-3 py-1.5 text-sm bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg transition-all"
-                          >
-                            {token ? 'Update Token' : 'Add Token'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  
-                  <div className="mt-6 p-4 bg-gray-50 rounded-xl border border-gray-200 ">
-                    <div className="flex">
-                      <div className="flex-shrink-0">
-                        <svg className="h-5 w-5 text-[#DE7356]" viewBox="0 0 20 20" fill="currentColor">
-                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                        </svg>
-                      </div>
-                      <div className="ml-3">
-                        <h3 className="text-sm font-medium text-gray-900 ">
-                          Token Configuration
-                        </h3>
-                        <div className="mt-2 text-sm text-gray-700 ">
-                          <p>
-                            Tokens configured here will be available for all projects. To connect a project to specific repositories 
-                            and services, use the Project Settings in each individual project.
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-gray-900">{SERVICE_LABELS[provider] ?? provider}</p>
+                          <p className="text-xs text-gray-500">
+                            {token ? `Connected · added ${new Date(token.created_at).toLocaleDateString()}` : 'Not connected'}
                           </p>
                         </div>
                       </div>
+                      <button
+                        onClick={() => handleServiceClick(provider as 'github' | 'supabase' | 'vercel')}
+                        className="shrink-0 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 transition-colors hover:bg-gray-50"
+                      >
+                        {token ? 'Update token' : 'Add token'}
+                      </button>
                     </div>
-                  </div>
+                  ))}
                 </div>
               </div>
             )}
 
             {activeTab === 'about' && (
-              <div className="space-y-6">
-                <div className="text-center">
-                  <div className="w-20 h-20 mx-auto mb-4 relative">
-                    <div className="absolute inset-0 bg-gradient-to-br from-[#DE7356]/20 to-[#DE7356]/5 blur-xl rounded-2xl" />
-                    <Image
-                      src="/Claudable_Icon.png"
-                      alt="Claudable Icon"
-                      width={80}
-                      height={80}
-                      className="relative z-10 w-full h-full object-contain rounded-2xl shadow-lg"
-                    />
-                  </div>
-                  <h3 className="text-2xl font-bold text-gray-900 ">Claudable</h3>
-                  <p className="text-gray-600 mt-2 font-medium">Version 1.0.0</p>
-                </div>
-                
-                <div className="bg-gray-50 rounded-xl border border-gray-200 p-6 space-y-4">
-                  <div className="text-center">
-                    <p className="text-base text-gray-700 leading-relaxed max-w-2xl mx-auto">
-                      Claudable is an AI-powered development platform that integrates with GitHub, Supabase, and Vercel 
-                      to streamline your web development workflow.
-                    </p>
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-4 text-center">
-                    <div className="p-3 rounded-xl border border-gray-200/50 bg-transparent">
-                      <div className="flex items-center justify-center mb-2">
-                        <svg className="w-5 h-5 text-[#DE7356]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                        </svg>
-                      </div>
-                      <p className="text-xs font-medium text-gray-700 ">Fast Deploy</p>
-                    </div>
-                    <div className="p-3 rounded-xl border border-gray-200/50 bg-transparent">
-                      <div className="flex items-center justify-center mb-2">
-                        <svg className="w-5 h-5 text-[#DE7356]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-                        </svg>
-                      </div>
-                      <p className="text-xs font-medium text-gray-700 ">AI Powered</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="text-center">
-                  <div className="flex justify-center gap-6">
-                    <a 
-                      href="https://github.com/opactorai/Claudable" 
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm text-[#DE7356] hover:text-[#c95940] transition-colors"
-                    >
-                      GitHub
-                    </a>
-                    <a 
-                      href="https://discord.gg/NJNbafHNQC" 
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm text-[#DE7356] hover:text-[#c95940] transition-colors"
-                    >
-                      Discord
-                    </a>
-                  </div>
+              <div className="pt-6 text-center">
+                <Image
+                  src="/Claudable_Icon.png"
+                  alt="Claudable"
+                  width={56}
+                  height={56}
+                  className="mx-auto mb-3 h-14 w-14 rounded-xl"
+                />
+                <h3 className="text-lg font-semibold text-gray-900">Claudable</h3>
+                <p className="mt-1 text-sm text-gray-500">Version {process.env.NEXT_PUBLIC_APP_VERSION}</p>
+                <div className="mt-5 flex justify-center gap-6">
+                  <a
+                    href="https://github.com/anymorph-ai/Claudable"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm text-brand-600 transition-colors hover:text-brand-700"
+                  >
+                    GitHub
+                  </a>
+                  <a
+                    href="https://discord.gg/NJNbafHNQC"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm text-brand-600 transition-colors hover:text-brand-700"
+                  >
+                    Discord
+                  </a>
                 </div>
               </div>
             )}
@@ -763,17 +630,13 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
 
       {/* Toast notification */}
       {toast && (
-        <div className={`fixed bottom-4 right-4 z-[80] px-4 py-3 rounded-lg shadow-2xl transition-all transform animate-slide-in-up ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          <div className="flex items-center gap-2">
-            {toast.type === 'success' && (
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            )}
-            <span className="font-medium">{toast.message}</span>
-          </div>
+        <div role="status" className="fixed bottom-5 right-5 z-[80] flex max-w-sm items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-popover">
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+          )}
+          <p className="text-sm font-medium text-gray-800">{toast.message}</p>
         </div>
       )}
 
@@ -781,7 +644,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
       {installModalOpen && selectedCLI && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" key={`modal-${selectedCLI.id}`}>
           <div 
-            className="absolute inset-0 bg-black/60 backdrop-blur-md"
+            className="absolute inset-0 bg-gray-900/30 backdrop-blur-[2px]"
             onClick={() => {
               setInstallModalOpen(false);
               setSelectedCLI(null);
@@ -789,35 +652,27 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
           />
           
           <div 
-            className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-gray-200 transform"
+            className="relative bg-white rounded-2xl shadow-xl w-full max-w-lg border border-gray-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-5 border-b border-gray-200 ">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Image src={selectedCLI.icon} alt={selectedCLI.name} width={32} height={32} className="w-8 h-8" />
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-900 ">
-                      Install {selectedCLI.name}
-                    </h3>
-                    <p className="text-sm text-gray-600 ">
-                      Follow these steps to get started
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => {
-                    setInstallModalOpen(false);
-                    setSelectedCLI(null);
-                  }}
-                  className="text-gray-600 hover:text-gray-900 transition-colors p-1 hover:bg-gray-100 rounded-lg"
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                  </svg>
-                </button>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
+              <div className="flex items-center gap-3">
+                <Image src={selectedCLI.icon} alt="" width={24} height={24} className="h-6 w-6" />
+                <h3 className="text-base font-semibold text-gray-900">
+                  Install {selectedCLI.name}
+                </h3>
               </div>
+              <button
+                onClick={() => {
+                  setInstallModalOpen(false);
+                  setSelectedCLI(null);
+                }}
+                className="rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
             </div>
 
             {/* Content */}
@@ -825,7 +680,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
               {/* Step 1: Install */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-sm font-medium text-gray-900 ">
-                  <span className="flex items-center justify-center w-6 h-6 rounded-full text-white text-xs" style={{ backgroundColor: selectedCLI.brandColor }}>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-xs text-gray-700">
                     1
                   </span>
                   Install CLI
@@ -845,9 +700,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                     className="text-gray-500 hover:text-gray-700 "
                     title="Copy command"
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M9 3h10a2 2 0 012 2v10M9 3H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-2M9 3v2a2 2 0 002 2h6a2 2 0 002-2V3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
+                    <Copy size={15} />
                   </button>
                 </div>
               </div>
@@ -855,7 +708,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
               {/* Step 2: Authenticate */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-sm font-medium text-gray-900 ">
-                  <span className="flex items-center justify-center w-6 h-6 rounded-full text-white text-xs" style={{ backgroundColor: selectedCLI.brandColor }}>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-xs text-gray-700">
                     2
                   </span>
                   {selectedCLI.authLabel}
@@ -875,9 +728,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                     className="text-gray-500 hover:text-gray-700 "
                     title="Copy command"
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M9 3h10a2 2 0 012 2v10M9 3H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-2M9 3v2a2 2 0 002 2h6a2 2 0 002-2V3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
+                    <Copy size={15} />
                   </button>
                 </div>
               </div>
@@ -885,7 +736,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
               {/* Step 3: Test */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-sm font-medium text-gray-900 ">
-                  <span className="flex items-center justify-center w-6 h-6 rounded-full text-white text-xs" style={{ backgroundColor: selectedCLI.brandColor }}>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-xs text-gray-700">
                     3
                   </span>
                   Test your installation
@@ -905,14 +756,10 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                     className="text-gray-500 hover:text-gray-700 "
                     title="Copy command"
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M9 3h10a2 2 0 012 2v10M9 3H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-2M9 3v2a2 2 0 002 2h6a2 2 0 002-2V3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
+                    <Copy size={15} />
                   </button>
                 </div>
               </div>
-
-              {/* Minimal guide only; removed extra info */}
             </div>
 
             {/* Footer */}

@@ -1,6 +1,7 @@
 "use client";
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Loader2 } from 'lucide-react';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
@@ -44,6 +45,12 @@ export default function GitHubRepoModal({
       // Limit to 100 characters
       .substring(0, 100);
   }, []);
+
+  // One suggestion per project, so the name shown is the name applied on click
+  const suggestedRepoName = useMemo(
+    () => sanitizeRepoName(`${projectName || 'project'}-${Math.random().toString(36).substring(7)}`),
+    [projectName, sanitizeRepoName],
+  );
 
   const validateRepoName = (name: string): string => {
     if (!name.trim()) {
@@ -217,18 +224,18 @@ export default function GitHubRepoModal({
   return (
     <AnimatePresence initial={false}>
       {isOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
         <div className="absolute inset-0" onClick={onClose}>
           <motion.div 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+            <div className="absolute inset-0 bg-gray-900/30 backdrop-blur-[2px]" />
           </motion.div>
         </div>
         
-        <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden border border-gray-200 ">
+        <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden border border-gray-200 ">
           <motion.div 
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -304,10 +311,9 @@ export default function GitHubRepoModal({
                 {!nameError && !isCheckingAvailability && (
                   <p className="mt-1 text-xs text-gray-500 ">
                     Great repository names are short and memorable. Need inspiration? How about <button type="button" className="text-gray-900 hover:underline" onClick={() => {
-                      const suggestion = sanitizeRepoName(`${projectName || 'project'}-${Math.random().toString(36).substring(7)}`);
-                      handleRepoNameChange(suggestion);
+                      handleRepoNameChange(suggestedRepoName);
                     }}>
-                      {sanitizeRepoName(`${projectName || 'project'}-${Math.random().toString(36).substring(7)}`)}
+                      {suggestedRepoName}
                     </button>?
                   </p>
                 )}
@@ -400,11 +406,11 @@ export default function GitHubRepoModal({
               </button>
               <button
                 type="submit"
-                className="px-6 py-2 bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white rounded-md font-medium transition-colors flex items-center gap-2"
+                className="px-6 py-2 bg-gray-900 hover:bg-gray-700 disabled:opacity-50 text-white rounded-md font-medium transition-colors flex items-center gap-2"
                 disabled={isLoading || isCheckingAvailability || !repoName.trim() || !!nameError}
               >
                 {isLoading && (
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                  <Loader2 size={16} className="animate-spin" />
                 )}
                 {isLoading ? 'Creating repository...' : 'Create repository'}
               </button>

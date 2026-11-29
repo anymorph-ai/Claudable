@@ -31,57 +31,23 @@ export function AIAssistantSettings({ projectId }: AIAssistantSettingsProps) {
   const modelDisplayName = getModelDisplayName();
 
   return (
-    <div className="p-6 space-y-6">
-      <div>
-        <h3 className="text-lg font-medium text-gray-900 mb-4">
-          Current AI Assistant
-        </h3>
-        
-        <div className="space-y-4">
-          {/* Current CLI */}
-          <div className="p-4 bg-gray-50 rounded-lg">
-            <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-sm font-medium text-gray-700 mb-1">
-                  CLI Agent
-                </h4>
-                <div className="flex items-center gap-2">
-                  <span className="text-lg font-semibold text-gray-900 ">
-                    {selectedCLIOption?.name || preference?.preferredCli || 'Not configured'}
-                  </span>
-                  {selectedCLIOption?.configured ? (
-                    <span className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded">
-                      Configured
-                    </span>
-                  ) : (
-                    <span className="text-xs px-2 py-1 bg-yellow-100 text-yellow-700 rounded">
-                      Not Configured
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Current Model */}
-          <div className="p-4 bg-gray-50 rounded-lg">
-            <h4 className="text-sm font-medium text-gray-700 mb-1">
-              Model
-            </h4>
-            <span className="text-lg font-semibold text-gray-900 ">
-              {modelDisplayName}
-            </span>
-          </div>
-
-
-          {/* Note */}
-          <div className="text-center">
-            <p className="text-sm text-gray-500 ">
-              To modify these settings, use Global Settings
-            </p>
-          </div>
+    <div className="p-6">
+      <div className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white">
+        <div className="flex items-center justify-between gap-4 px-4 py-3">
+          <span className="text-sm text-gray-500">Agent</span>
+          <span className="flex items-center gap-2 text-sm font-medium text-gray-900">
+            {selectedCLIOption?.name || preference?.preferredCli || 'Not configured'}
+            {!selectedCLIOption?.configured && (
+              <span className="text-xs font-normal text-amber-700">Not configured</span>
+            )}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4 px-4 py-3">
+          <span className="text-sm text-gray-500">Model</span>
+          <span className="text-sm font-medium text-gray-900">{modelDisplayName}</span>
         </div>
       </div>
+      <p className="mt-3 text-xs text-gray-500">Change the agent and model from the menu in the chat input.</p>
     </div>
   );
 }

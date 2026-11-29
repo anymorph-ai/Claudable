@@ -576,6 +576,7 @@ async function ensureProjectRootStructure(
 async function waitForPreviewReady(
   url: string,
   log: (chunk: Buffer | string) => void,
+  hasExited: () => boolean,
   timeoutMs = 30_000,
   intervalMs = 200
 ) {
@@ -583,6 +584,10 @@ async function waitForPreviewReady(
   let attempts = 0;
 
   while (Date.now() - start < timeoutMs) {
+    // A dev server that already crashed will never answer, so report the failure right away
+    if (hasExited()) {
+      return false;
+    }
     attempts += 1;
     try {
       const response = await fetch(url, { method: 'HEAD' });
@@ -1118,7 +1123,11 @@ class PreviewManager {
       log(Buffer.from(`Preview process failed: ${error.message}`));
     });
 
-    await waitForPreviewReady(previewProcess.url, log).catch(() => {
+    await waitForPreviewReady(
+      previewProcess.url,
+      log,
+      () => previewProcess.status === 'error' || previewProcess.status === 'stopped'
+    ).catch(() => {
       // wait function already logged; ignore errors
     });
 

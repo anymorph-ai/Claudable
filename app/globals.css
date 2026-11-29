@@ -36,30 +36,4 @@
   .font-display {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
-
-  /* Animated gray text used for in-progress labels such as "Thinking" */
-  .text-shimmer {
-    background: linear-gradient(
-      90deg,
-      theme('colors.gray.500') 0%,
-      theme('colors.gray.500') 40%,
-      theme('colors.gray.300') 50%,
-      theme('colors.gray.500') 60%,
-      theme('colors.gray.500') 100%
-    );
-    background-size: 200% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: text-shimmer 2.2s linear infinite;
-  }
-
-  @keyframes text-shimmer {
-    from {
-      background-position: 100% center;
-    }
-    to {
-      background-position: -100% center;
-    }
-  }
 }

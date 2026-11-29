@@ -222,125 +222,73 @@ export function ServiceSettings({ projectId, onOpenGlobalSettings }: ServiceSett
   };
 
   return (
-    <div className="p-6 space-y-6">
-      <div>
-        <h3 className="text-lg font-medium text-gray-900 mb-1">
-          Service Integrations
-        </h3>
-        <p className="text-sm text-gray-600 mb-4">Connect GitHub, Supabase and Vercel with a consistent, polished experience.</p>
+    <div className="p-6">
+      <div className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white">
+        {services.map(service => {
+          const tokenMissing = !service.connected && tokenStatus[service.id as keyof typeof tokenStatus] === false;
+          const serviceData = service.connection?.service_data;
+          const linkedResource =
+            service.id === 'github'
+              ? { url: serviceData?.repo_url, label: serviceData?.repo_name }
+              : service.id === 'supabase'
+              ? { url: serviceData?.project_url, label: serviceData?.project_name || serviceData?.project_id }
+              : { url: serviceData?.project_url, label: serviceData?.project_name };
 
-        <div className="space-y-4">
-          {services.map(service => (
-            <div
-              key={service.id}
-              className="relative group overflow-hidden rounded-2xl border border-gray-200/80 bg-white/70 backdrop-blur supports-[backdrop-filter]:bg-white/60 transition-all duration-200 hover:shadow-lg"
-            >
-              <div className="absolute inset-x-0 -top-px h-px bg-gradient-to-r from-transparent via-gray-200 to-transparent" />
-              <div className="p-5 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 justify-between">
-                <div className="flex items-center gap-4 flex-1 min-w-0">
-                  <div className="w-10 h-10 rounded-xl ring-1 ring-inset ring-gray-200 bg-gray-50 text-gray-700 flex items-center justify-center">
-                    {getProviderIcon(service.icon)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-3 mb-1 min-w-0">
-                      <h4 className="text-[15px] font-semibold tracking-tight text-gray-900 ">
-                        {service.name}
-                      </h4>
-                      {service.connected && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium text-emerald-700 bg-emerald-100 whitespace-nowrap">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Connected
-                        </span>
-                      )}
-                      {!service.connected && tokenStatus[service.id as keyof typeof tokenStatus] === false && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium text-amber-700 bg-amber-100 whitespace-nowrap">
-                          <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/></svg>
-                          Token needed
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="text-sm leading-6 text-gray-600 min-w-0">
-                      {!service.connected ? (
-                        <p className="truncate whitespace-nowrap sm:whitespace-normal sm:overflow-visible sm:max-w-[60ch]">
-                          {service.description}
-                        </p>
-                      ) : (
-                        <div className="text-gray-700 ">
-                          {service.id === 'github' && service.connection?.service_data?.repo_url ? (
-                            <div className="flex items-center gap-2">
-                              <span className="shrink-0">Repository:</span>
-                              <a 
-                                href={service.connection.service_data.repo_url}
-                                target="_blank" rel="noopener noreferrer"
-                                className="truncate font-mono text-brand-700 hover:underline"
-                              >
-                                {service.connection.service_data.repo_name || service.connection.service_data.repo_url}
-                              </a>
-                            </div>
-                          ) : service.id === 'vercel' && service.connection?.service_data?.project_url ? (
-                            <div className="flex items-center gap-2">
-                              <span className="shrink-0">Project:</span>
-                              <a 
-                                href={service.connection.service_data.project_url}
-                                target="_blank" rel="noopener noreferrer"
-                                className="truncate font-mono text-brand-700 hover:underline"
-                              >
-                                {service.connection.service_data.project_name || service.connection.service_data.project_url}
-                              </a>
-                            </div>
-                          ) : service.id === 'supabase' && service.connection?.service_data?.project_url ? (
-                            <div className="flex items-center gap-2">
-                              <span className="shrink-0">Project:</span>
-                              <a 
-                                href={service.connection.service_data.project_url}
-                                target="_blank" rel="noopener noreferrer"
-                                className="truncate font-mono text-brand-700 hover:underline"
-                              >
-                                {service.connection.service_data.project_name || service.connection.service_data.project_id}
-                              </a>
-                            </div>
-                          ) : (
-                            <span>Connected and ready to use</span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 sm:flex-shrink-0 w-full sm:w-auto sm:justify-end">
-                    {service.connected ? (
-                      <button
-                        onClick={() => handleDisconnect(service.id)}
-                        className="px-4 py-2 text-sm rounded-xl text-red-600 hover:text-red-700 border border-transparent hover:border-red-200 hover:bg-red-50 transition whitespace-nowrap w-full sm:w-auto"
-                        disabled={isLoading}
-                      >
-                        Disconnect
-                      </button>
-                    ) : tokenStatus[service.id as keyof typeof tokenStatus] === false ? (
-                      <button
-                        onClick={() => { if (onOpenGlobalSettings) onOpenGlobalSettings(); }}
-                        className="px-4 py-2.5 text-sm rounded-xl bg-gray-900 hover:bg-gray-700 text-white shadow-sm transition flex items-center justify-center gap-2 whitespace-nowrap w-full sm:w-auto"
-                        disabled={isLoading}
-                      >
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/></svg>
-                        Setup Token
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleConnect(service.id)}
-                        className="px-4 py-2.5 text-sm rounded-xl bg-gray-900 hover:bg-gray-700 text-white shadow-sm transition disabled:opacity-50 whitespace-nowrap w-full sm:w-auto"
-                        disabled={isLoading || tokenStatus[service.id as keyof typeof tokenStatus] === null}
-                      >
-                        {tokenStatus[service.id as keyof typeof tokenStatus] === null ? 'Checking...' : 'Connect'}
-                      </button>
-                    )}
-                  </div>
+          return (
+            <div key={service.id} className="flex items-center gap-4 px-4 py-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-gray-700">
+                {getProviderIcon(service.icon)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-medium text-gray-900">{service.name}</h4>
+                  {service.connected && <span className="text-xs text-emerald-700">Connected</span>}
                 </div>
+                {service.connected && linkedResource.url ? (
+                  <a
+                    href={linkedResource.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block truncate font-mono text-xs text-brand-700 hover:underline"
+                  >
+                    {linkedResource.label || linkedResource.url}
+                  </a>
+                ) : (
+                  <p className="truncate text-xs text-gray-500">
+                    {tokenMissing ? 'Add a token in Global Settings first' : service.description}
+                  </p>
+                )}
+              </div>
+              <div className="shrink-0">
+                {service.connected ? (
+                  <button
+                    onClick={() => handleDisconnect(service.id)}
+                    className="rounded-lg px-3 py-1.5 text-sm text-red-600 transition-colors hover:bg-red-50"
+                    disabled={isLoading}
+                  >
+                    Disconnect
+                  </button>
+                ) : tokenMissing ? (
+                  <button
+                    onClick={() => { if (onOpenGlobalSettings) onOpenGlobalSettings(); }}
+                    className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-gray-700"
+                    disabled={isLoading}
+                  >
+                    Setup Token
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => handleConnect(service.id)}
+                    className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-gray-700 disabled:opacity-50"
+                    disabled={isLoading || tokenStatus[service.id as keyof typeof tokenStatus] === null}
+                  >
+                    {tokenStatus[service.id as keyof typeof tokenStatus] === null ? 'Checking...' : 'Connect'}
+                  </button>
+                )}
               </div>
             </div>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
       {/* GitHub Repository Modal */}

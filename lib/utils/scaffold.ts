@@ -51,12 +51,9 @@ export async function scaffoldBasicNextApp(
 
   await writeFileIfMissing(
     path.join(projectPath, 'next.config.js'),
+    // Keep this free of experimental options: `next dev --turbopack` exits on unsupported ones such as typedRoutes
     `/** @type {import('next').NextConfig} */
-const nextConfig = {
-  experimental: {
-    typedRoutes: true,
-  },
-};
+const nextConfig = {};
 
 module.exports = nextConfig;
 `

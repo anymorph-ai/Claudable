@@ -303,9 +303,9 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="absolute inset-0 bg-gray-900/30 backdrop-blur-[2px]" onClick={onClose} />
       
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
+      <div className="relative bg-white rounded-2xl border border-gray-200 shadow-xl w-full max-w-md mx-4">
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -372,7 +372,7 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
                   <button
                     onClick={fetchOrganizations}
                     disabled={isLoading}
-                    className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    className="w-full px-4 py-2 bg-gray-900 text-white rounded-lg hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
                     {isLoading ? 'Checking...' : 'Retry Connection'}
                   </button>
@@ -464,7 +464,7 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
                   <button
                     onClick={createSupabaseProject}
                     disabled={isLoading}
-                    className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    className="flex-1 px-4 py-2 bg-gray-900 text-white rounded-lg hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
                     Create Project
                   </button>
@@ -512,7 +512,7 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
                   </svg>
                 </div>
                 <h3 className="text-lg font-medium text-gray-900 mb-2">
-                  Supabase Connected!
+                  Supabase connected
                 </h3>
                 <p className="text-sm text-gray-500 ">
                   Your Supabase project has been created and configured successfully.
