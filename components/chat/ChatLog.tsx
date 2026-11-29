@@ -621,7 +621,7 @@ const expandMessagesList = (
 ): ChatMessage[] => {
   const result: ChatMessage[] = [];
   const seen = new Set<string>();
-  const seenByContent = new Map<string, string>(); // Track by content to detect near-duplicates
+  const seenByContent = new Map<string, string>();
 
   messages.forEach((message) => {
     const expanded = expandMessageWithToolPlaceholder(message);
@@ -635,16 +635,17 @@ const expandMessagesList = (
         return; // Skip exact ID duplicates
       }
 
-      // Check for content-based duplicates (for tool messages that might have different IDs)
+      // Skip a tool message that arrives twice in one request with different IDs, such as a streamed copy and the saved row.
+      // The same output in a later request, such as npm run lint again, is a new step and stays visible.
       if (entry.role === 'tool' && entry.content) {
-        const contentHash = hashString(entry.content).substring(0, 16);
-        if (seenByContent.has(contentHash)) {
-          const existingId = seenByContent.get(contentHash);
+        const contentKey = `${entry.requestId ?? ''}:${hashString(entry.content).substring(0, 16)}`;
+        if (seenByContent.has(contentKey)) {
+          const existingId = seenByContent.get(contentKey);
           if (existingId !== entry.id) {
             return; // Skip content duplicates
           }
         }
-        seenByContent.set(contentHash, entry.id);
+        seenByContent.set(contentKey, entry.id);
       }
 
       result.push(entry);
