@@ -14,10 +14,16 @@ import {
   Square,
   Wrench,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { ACTIVE_CLI_ICON_MAP, type ActiveCliId } from '@/lib/utils/cliOptions';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
+
+const MODE_OPTIONS: Array<{ id: 'act' | 'chat'; label: string; description: string; icon: LucideIcon }> = [
+  { id: 'act', label: 'Act', description: 'Edits your code and files', icon: Wrench },
+  { id: 'chat', label: 'Chat', description: 'Answers without changing code', icon: MessageSquare },
+];
 
 interface UploadedImage {
   id: string;
@@ -101,9 +107,10 @@ export default function ChatInput({
   const [isUploading, setIsUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'mode' | 'agent' | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const modeMenuRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const submissionLockRef = useRef(false);
   const promptHistoryRef = useRef<string[]>([]);
@@ -127,19 +134,22 @@ export default function ChatInput({
     preferredCli;
   const isPickerDisabled =
     (cliChangeDisabled || !onCliChange) && (modelChangeDisabled || !onModelChange);
+  const currentMode = MODE_OPTIONS.find(option => option.id === mode) ?? MODE_OPTIONS[0];
+  const CurrentModeIcon = currentMode.icon;
 
-  // Close the agent and model menu on outside click or Escape
+  // Close the open menu on outside click or Escape
   useEffect(() => {
-    if (!isPickerOpen) return;
+    if (!openMenu) return;
+    const menuRef = openMenu === 'mode' ? modeMenuRef : pickerRef;
 
     const handlePointerDown = (event: MouseEvent) => {
-      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) {
-        setIsPickerOpen(false);
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpenMenu(null);
       }
     };
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsPickerOpen(false);
+        setOpenMenu(null);
       }
     };
 
@@ -149,7 +159,7 @@ export default function ChatInput({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isPickerOpen]);
+  }, [openMenu]);
 
   useEffect(() => {
     if (!disabled && !cliChangeDisabled && !modelChangeDisabled) {
@@ -529,35 +539,53 @@ export default function ChatInput({
           </>
         )}
 
-        <div className="flex shrink-0 items-center rounded-lg bg-gray-100 p-0.5">
+        {/* Mode menu */}
+        <div className="relative shrink-0" ref={modeMenuRef}>
           <button
             type="button"
-            onClick={() => onModeChange?.('act')}
-            aria-pressed={mode === 'act'}
-            className={`flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${
-              mode === 'act'
-                ? 'bg-white text-gray-900 shadow-sm'
-                : 'text-gray-500 hover:text-gray-800'
-            }`}
-            title="Act Mode: AI can modify code and create/delete files"
-          >
-            <Wrench className="h-3.5 w-3.5" />
-            <span>Act</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onModeChange?.('chat')}
-            aria-pressed={mode === 'chat'}
-            className={`flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${
+            onClick={() => setOpenMenu((menu) => (menu === 'mode' ? null : 'mode'))}
+            aria-haspopup="menu"
+            aria-expanded={openMenu === 'mode'}
+            aria-label={`${currentMode.label} mode`}
+            className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors ${
               mode === 'chat'
-                ? 'bg-white text-gray-900 shadow-sm'
-                : 'text-gray-500 hover:text-gray-800'
+                ? 'bg-brand-50 text-brand-700 hover:bg-brand-100'
+                : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
             }`}
-            title="Chat Mode: AI provides answers without modifying code"
           >
-            <MessageSquare className="h-3.5 w-3.5" />
-            <span>Chat</span>
+            <CurrentModeIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{currentMode.label}</span>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
           </button>
+
+          {openMenu === 'mode' && (
+            <div role="menu" className="absolute bottom-full left-0 z-50 mb-2 w-72 rounded-xl border border-gray-200 bg-white p-1 shadow-popover">
+              {MODE_OPTIONS.map((option) => {
+                const OptionIcon = option.icon;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={option.id === mode}
+                    onClick={() => {
+                      onModeChange?.(option.id);
+                      setOpenMenu(null);
+                      requestAnimationFrame(() => textareaRef.current?.focus());
+                    }}
+                    className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-gray-100"
+                  >
+                    <OptionIcon className="mt-0.5 h-4 w-4 shrink-0 text-gray-500" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-gray-900">{option.label}</span>
+                      <span className="block text-xs text-gray-500">{option.description}</span>
+                    </span>
+                    {option.id === mode && <Check className="mt-0.5 h-4 w-4 shrink-0 text-gray-900" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {showThinkingToggle && (
@@ -582,10 +610,10 @@ export default function ChatInput({
           <div className="relative min-w-0 max-w-[180px]" ref={pickerRef}>
             <button
               type="button"
-              onClick={() => setIsPickerOpen((open) => !open)}
+              onClick={() => setOpenMenu((menu) => (menu === 'agent' ? null : 'agent'))}
               disabled={isPickerDisabled}
               aria-haspopup="menu"
-              aria-expanded={isPickerOpen}
+              aria-expanded={openMenu === 'agent'}
               className="flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
               title={`${selectedCliOption?.name ?? preferredCli} · ${pickerLabel}`}
             >
@@ -600,7 +628,7 @@ export default function ChatInput({
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-400" />
             </button>
 
-            {isPickerOpen && (
+            {openMenu === 'agent' && (
               <div role="menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[420px] w-64 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-popover">
                 <p className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-gray-500">Agent</p>
                 {cliOptions.map((option) => (
@@ -647,7 +675,7 @@ export default function ChatInput({
                       disabled={!option.available || modelChangeDisabled || !onModelChange}
                       onClick={() => {
                         onModelChange?.(option);
-                        setIsPickerOpen(false);
+                        setOpenMenu(null);
                         requestAnimationFrame(() => textareaRef.current?.focus());
                       }}
                       className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-gray-800 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
