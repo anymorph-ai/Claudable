@@ -9,9 +9,14 @@ export interface CodexModelDefinition {
   supportsImages?: boolean;
 }
 
-export const CODEX_DEFAULT_MODEL = 'gpt-5';
+export const CODEX_DEFAULT_MODEL = 'codex-default';
 
 export const CODEX_MODEL_DEFINITIONS: CodexModelDefinition[] = [
+  {
+    id: CODEX_DEFAULT_MODEL,
+    name: 'Codex default',
+    description: 'Model configured for your Codex CLI account',
+  },
   {
     id: 'gpt-5',
     name: 'GPT-5',
