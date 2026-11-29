@@ -1,10 +1,15 @@
 # Claudable
 
-<img src="https://storage.googleapis.com/claudable-assets/Claudable.png" alt="Claudable" style="width: 100%;" />
+<img src="assets/Claudable.png" alt="Claudable" width="100%" />
+
 <div align="center">
 <h3>Connect CLI Agent • Build what you want • Deploy instantly</h3>
 </div>
+
 <p align="center">
+<a href="https://github.com/anymorph-ai/Claudable/releases">
+<img src="https://img.shields.io/github/v/release/anymorph-ai/Claudable?style=flat&labelColor=181717&color=DE7356" alt="Latest Release">
+</a>
 <a href="https://github.com/hesreallyhim/awesome-claude-code">
 <img src="https://awesome.re/mentioned-badge.svg" alt="Mentioned in Awesome Claude Code">
 </a>
@@ -14,38 +19,50 @@
 <a href="https://discord.gg/NJNbafHNQC">
 <img src="https://img.shields.io/badge/Discord-Join%20Community-7289da?style=flat&logo=discord&logoColor=white" alt="Join Discord Community">
 </a>
-<a href="https://github.com/opactorai/Claudable">
-<img src="https://img.shields.io/github/stars/opactorai/Claudable?style=flat&logo=github&logoColor=white&labelColor=181717&color=f9d71c" alt="GitHub Stars">
+<a href="https://github.com/anymorph-ai/Claudable">
+<img src="https://img.shields.io/github/stars/anymorph-ai/Claudable?style=flat&logo=github&logoColor=white&labelColor=181717&color=f9d71c" alt="GitHub Stars">
 </a>
-<a href="https://github.com/opactorai/Claudable">
-<img src="https://img.shields.io/github/forks/opactorai/Claudable?style=flat&logo=github&logoColor=white&labelColor=181717&color=181717" alt="GitHub Forks">
+<a href="https://github.com/anymorph-ai/Claudable">
+<img src="https://img.shields.io/github/forks/anymorph-ai/Claudable?style=flat&logo=github&logoColor=white&labelColor=181717&color=181717" alt="GitHub Forks">
 </a>
-<a href="https://github.com/opactorai/Claudable/blob/main/LICENSE">
-<img src="https://img.shields.io/github/license/opactorai/Claudable?style=flat&logo=github&logoColor=white&labelColor=181717&color=181717" alt="License">
+<a href="https://github.com/anymorph-ai/Claudable/blob/main/LICENSE">
+<img src="https://img.shields.io/github/license/anymorph-ai/Claudable?style=flat&logo=github&logoColor=white&labelColor=181717&color=181717" alt="License">
 </a>
 </p>
 
 ## What is Claudable?
 
-Claudable is a powerful Next.js-based web app builder that combines **C**laude Code's (Cursor CLI also supported!) advanced AI agent capabilities with **Lovable**'s simple and intuitive app building experience. Just describe your app idea - "I want a task management app with dark mode" - and watch as Claudable instantly generates the code and shows you a live preview of your working app. You can deploy your app to Vercel and integrate database with Supabase for free.
+Claudable is an open-source Next.js web app builder that combines local AI coding CLI agents (**Claude Code**, **Codex CLI**, **Cursor CLI**, **Qwen Code**, **Z.AI GLM**, and **MiniMax**) with a fast, **Lovable-grade** visual app-building workspace.
 
-This open-source project empowers you to build and deploy professional web applications easily for **free**.
+Describe what you want — *"Build a minimalist habit tracker with weekly analytics"* — and watch Claudable stream code in real time, spin up an instant **Turbopack** live preview, inspect and edit elements visually, checkpoint every turn in Git, verify TypeScript diagnostics in one click, and deploy directly to **Vercel** with **Supabase** and **GitHub**.
 
-How to start? Simply login to Claude Code (or Cursor CLI), start Claudable, and describe what you want to build. That's it. There is no additional subscription cost for app builder.
+**No extra builder subscription.** Use the CLI agents and plans you already own, 100% locally.
 
 ## Features
 
 ![Claudable Demo](assets/gif/Claudable_v2_cc_4_1080p.gif)
 
-- **Powerful Agent Performance**: Leverage the full power of Claude Code and Cursor CLI Agent capabilities
-- **Natural Language to Code**: Simply describe what you want to build, and Claudable generates production-ready Next.js code
-- **Instant Preview**: See your changes immediately with hot-reload as AI builds your app
-- **Zero Setup, Instant Launch**: No complex sandboxes, no API key, no database headaches - just start building immediately
-- **Beautiful UI**: Generate beautiful UI with Tailwind CSS and shadcn/ui
-- **Deploy to Vercel**: Push your app live with a single click, no configuration needed
-- **GitHub Integration**: Automatic version control and continuous deployment setup
-- **Supabase Database**: Connect production PostgreSQL with authentication ready to use
-- **Desktop App**: Available as Electron desktop application for Mac, Windows, and Linux
+### Visual Builder & Live Preview
+- **Instant Turbopack Preview & Auto-Dependency Sync**: Scaffolded Next.js 15 projects run with `--turbopack` for fast cold starts and HMR (`CLAUDABLE_DISABLE_TURBOPACK=1` to opt out). SHA-256 `package.json` tracking automatically installs newly added packages after AI turns.
+- **Visual Element Picker (Select to Edit)**: Click any element inside the live **Desktop / Tablet / Mobile** preview to attach its tag, selector, text, and DOM path directly to your next AI prompt.
+- **Preview Error Detection, Live Logs & Fix with AI**: Built-in dev server log drawer, automatic compile/runtime error detection, one-click **Fix with AI**, and an opt-in **Auto-fix** loop (capped at 2 attempts per error).
+- **Real-Time Token Streaming & Instant Stop**: Live token-level streaming with an Extended Thinking toggle and immediate generation cancellation at any time.
+
+### Code Workspace & Version Control
+- **Git Checkpoints, Inline Diff & Non-Destructive Restore**: Every AI turn automatically saves a Git checkpoint. Inspect unified commit diffs inline inside Version History and restore forward or backward safely without rewriting history.
+- **Multi-Tab Code Editor & `Cmd+P` Quick Search**: Open multiple files with preserved unsaved drafts, full file/folder CRUD, project-wide content search, and syntax highlighting.
+- **One-Click TypeScript Check (`tsc --noEmit`)**: Run type checks right inside the Code view, jump straight to any `file:line:col` diagnostic, or click **Fix with AI** to resolve all errors.
+- **Project Knowledge (`CLAUDABLE.md` / `CLAUDE.md` / `AGENTS.md`)**: Configure per-project custom instructions in Settings → Knowledge or drop a `CLAUDABLE.md` / `CLAUDE.md` / `AGENTS.md` file in your repo—automatically injected across all 6 CLI agents.
+- **Project Duplicate / Remix & ZIP Export**: Duplicate any project from the sidebar (preserving Git history and Knowledge while skipping `node_modules`) or export a clean ZIP archive anytime.
+
+### Engineered for Speed
+- **Sub-3ms Cached CLI Probing**: 30s TTL cache with concurrent in-flight deduplication (`?refresh=1` to bypass).
+- **Zero-Churn Chat Rendering**: Memoized Markdown/Thinking renderer and latest-first message pagination keep long sessions smooth during token streaming.
+- **SQLite WAL & Single-Request File Tree**: SQLite WAL mode with tuned cache/busy timeout, depth-2 workspace tree loading, and on-demand Settings modal lazy-loading.
+
+### Deploy & Desktop
+- **GitHub, Vercel & Supabase Integrations**: Push to GitHub, connect PostgreSQL/Auth on Supabase, and publish to Vercel directly from the workspace.
+- **Desktop App (Electron)**: Build and run natively on macOS, Windows, and Linux.
 
 ## Demo Examples
 
@@ -59,41 +76,38 @@ How to start? Simply login to Claude Code (or Cursor CLI), start Claudable, and 
 
 ## Supported AI Coding Agents
 
-Claudable supports multiple AI coding agents, giving you the flexibility to choose the best tool for your needs:
+Claudable supports **6 active AI coding agents** out of the box—switch agents or models per project anytime:
 
-- **Claude Code** - Anthropic's advanced AI coding agent
-- **Codex CLI** - OpenAI's powerful coding agent
-- **Cursor CLI** - Powerful multi-model AI agent
-- **Qwen Code** - Alibaba's open-source coding CLI
-- **Z.AI GLM-4.6** - Zhipu AI's coding agent
+| Agent | Featured Models | Notes |
+| --- | --- | --- |
+| **Claude Code** *(Recommended)* | Claude Opus 4.7, Opus 4.6, Sonnet 4.6 *(default)*, Haiku 4.5 | Extended Thinking toggle, multimodal images, token streaming |
+| **Codex CLI** | GPT-5 *(default)*, GPT-4o, GPT-4o Mini, o1 | OpenAI coding agent via ChatGPT subscription or API |
+| **Cursor CLI** | GPT-5 *(default)*, Claude Sonnet 4, Sonnet 4 Thinking | Multi-model Cursor Agent router |
+| **Qwen Code** | Qwen3 Coder Plus *(default)*, Qwen3 Coder Pro, Qwen3 Coder | Apache 2.0 open-source CLI |
+| **Z.AI GLM** | GLM 4.6 | Cost-efficient coding runtime via Claude Code SDK |
+| **MiniMax CLI** | MiniMax M3.1 Flash *(default)*, MiniMax M3 | 1M context, multimodal images, adaptive thinking |
 
 ### Claude Code (Recommended)
-**[Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup)** - Anthropic's advanced AI coding agent with Claude Opus 4.6
-- **Features**: Deep codebase awareness, Unix philosophy, direct terminal integration
-- **Context**: Native 200k tokens
+**[Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup)** — Anthropic's agentic coding CLI supporting Claude Opus 4.7, Opus 4.6, Sonnet 4.6, and Haiku 4.5.
 - **Pricing**: Included with Claude Pro/Max/Team/Enterprise plans, or Anthropic API key
 - **Installation**:
   ```bash
   npm install -g @anthropic-ai/claude-code
-  claude  # then > /login
+  claude  # then run /login
   ```
 
 ### Codex CLI
-**[Codex CLI](https://github.com/openai/codex)** - OpenAI's powerful coding agent with GPT-5 support
-- **Features**: High reasoning capabilities, local execution, multiple operating modes (interactive, auto-edit, full-auto)
-- **Context**: Varies by model
+**[Codex CLI](https://github.com/openai/codex)** — OpenAI's coding agent with GPT-5 support.
 - **Pricing**: Included with ChatGPT Plus/Pro/Business/Edu/Enterprise plans (from $20/month)
 - **Installation**:
   ```bash
   npm install -g @openai/codex
-  codex  # login with ChatGPT account
+  codex  # sign in with your ChatGPT account
   ```
 
 ### Cursor CLI
-**[Cursor CLI](https://cursor.com/en/cli)** - Powerful AI agent with access to cutting-edge models
-- **Features**: Multi-model support (Anthropic, OpenAI), AGENTS.md support
-- **Context**: Model dependent
-- **Pricing**: Free tier available, Pro from $20/month (credit-based system)
+**[Cursor CLI](https://cursor.com/en/cli)** — Multi-model coding agent powered by Cursor Agent.
+- **Pricing**: Free tier available, Pro from $20/month
 - **Installation**:
   ```bash
   curl https://cursor.com/install -fsS | bash
@@ -101,10 +115,8 @@ Claudable supports multiple AI coding agents, giving you the flexibility to choo
   ```
 
 ### Qwen Code
-**[Qwen Code](https://github.com/QwenLM/qwen-code)** - Alibaba's open-source CLI for Qwen3-Coder models
-- **Features**: 256K-1M token context, multiple model sizes (0.5B to 480B), Apache 2.0 license
-- **Context**: 256K native, 1M with extrapolation
-- **Pricing**: Completely free and open-source
+**[Qwen Code](https://github.com/QwenLM/qwen-code)** — Alibaba's open-source CLI for Qwen3 Coder models.
+- **Pricing**: Free and open-source (Apache 2.0)
 - **Installation**:
   ```bash
   npm install -g @qwen-code/qwen-code@latest
@@ -112,177 +124,114 @@ Claudable supports multiple AI coding agents, giving you the flexibility to choo
   ```
 
 ### Z.AI GLM-4.6
-**[Z.AI GLM-4.6](https://z.ai/subscribe)** - Zhipu AI's coding agent powered by GLM-4.6
-- **Features**: Strong reasoning capabilities and cost-efficient, code generation and understanding
-- **Context**: 200K tokens
-- **Pricing**: Starting from $3/month (GLM Coding Lite) to $30/month (GLM Coding Max), with 50% off first month
+**[Z.AI GLM-4.6](https://z.ai/subscribe)** — Zhipu AI's coding agent powered by GLM-4.6.
+- **Pricing**: From $3/month (GLM Coding Lite) to $30/month (GLM Coding Max)
 - **Installation**: See [Quick Start Guide](https://docs.z.ai/devpack/quick-start)
 
-## Technology Stack
-
-**Database & Deployment:**
-- **[Supabase](https://supabase.com/)**: Connect production-ready PostgreSQL database directly to your project.
-- **[Vercel](https://vercel.com/)**: Publish your work immediately with one-click deployment
-
-**There is no additional subscription cost and built just for YOU.**
+### MiniMax CLI
+**[MiniMax](https://platform.minimax.io/)** — Runs MiniMax M3.1 Flash (1M context, adaptive thinking) and MiniMax M3 via the Anthropic-compatible Claude Agent SDK runtime.
+- **Setup**: Set `MINIMAX_API_KEY` in `.env.local` or Global Settings → AI Agents (optional `MINIMAX_REGION=cn_zh` for `api.minimaxi.com`; defaults to global `api.minimax.io`).
 
 ## Prerequisites
 
-Before you begin, ensure you have the following installed:
-- Node.js 18+
-- Claude Code or Cursor CLI (already logged in)
-- Git
+- **Node.js 20+** (`npm >= 10`)
+- **Git**
+- At least one supported AI CLI agent installed and authenticated (e.g. Claude Code, Codex CLI, Cursor CLI, Qwen Code, Z.AI GLM, or MiniMax API key)
 
 ## Quick Start
 
-Get Claudable running on your local machine in minutes:
-
 ```bash
 # Clone the repository
-git clone https://github.com/opactorai/Claudable.git
+git clone https://github.com/anymorph-ai/Claudable.git
 cd Claudable
 
-# Install all dependencies
+# Install dependencies (auto-configures .env and ports)
 npm install
 
-# Start development server
+# Start the development server
 npm run dev
 ```
 
-Your application will be available at http://localhost:3000
+Open **http://localhost:3000** (if port 3000 is busy, Claudable automatically picks the next available port).
 
-**Note**: Ports are automatically detected. If the default port is in use, the next available port will be assigned.
+### Production Build
 
-## Troubleshooting
-- **Database migration conflicts**: If you upgraded from a previous Claudable version and run into database errors, reset the Prisma database so it matches the latest schema:
-  ```bash
-  npm run prisma:reset
-  ```
-  The command drops and recreates the local database, so back up any data you need before running it.
-
-## Setup
-
-The `npm install` command automatically handles the complete setup:
-
-1. **Port Configuration**: Detects available ports and creates `.env` files
-2. **Dependencies**: Installs all required Node.js packages
-3. **Database Setup**: SQLite database auto-creates at `data/cc.db` on first run
+```bash
+npm run prisma:generate
+npm run build
+npm run start
+```
 
 ### Desktop App (Electron)
-
-Build and run Claudable as a desktop application:
 
 ```bash
 # Development mode
 npm run dev:desktop
 
-# Build desktop app
-npm run build:desktop
-
-# Package for specific platforms
+# Build & package for your platform
 npm run package:mac      # macOS
 npm run package:win      # Windows
 npm run package:linux    # Linux
 ```
 
-### Additional Commands
-```bash
-npm run db:backup   # Create a backup of your SQLite database
-                    # Use when: Before major changes or deployments
-                    # Creates: data/backups/cc_backup_[timestamp].db
-
-npm run db:reset    # Reset database to initial state
-                    # Use when: Need fresh start or corrupted data
-                    # Warning: This will delete all your data!
-
-npm run clean       # Remove all dependencies
-                    # Use when: Dependencies conflict or need fresh install
-                    # Removes: node_modules/, package-lock.json
-                    # After running: npm install to reinstall everything
-```
-
-## Usage
-
-### Getting Started with Development
-
-1. **Connect Claude Code**: Link your Claude Code CLI to enable AI assistance
-2. **Describe Your Project**: Use natural language to describe what you want to build
-3. **AI Generation**: Watch as the AI generates your project structure and code
-4. **Live Preview**: See changes instantly with hot reload functionality
-5. **Deploy**: Push to production with Vercel integration
-
-### Database Operations
-
-Claudable uses SQLite for local development. The database automatically initializes on first run.
-
-## Troubleshooting
-
-### Port Already in Use
-
-The application automatically finds available ports. Check the `.env` file to see which ports were assigned.
-
-### Installation Failures
+### Useful Commands
 
 ```bash
-# Clean all dependencies and retry
-npm run clean
-npm install
+npm run type-check       # Run TypeScript check (tsc --noEmit)
+npm run lint             # Run ESLint
+npm run prisma:push      # Push Prisma schema to SQLite (data/cc.db)
+npm run prisma:studio    # Inspect local SQLite database in Prisma Studio
+npm run prisma:reset     # Reset local SQLite database (WARNING: deletes local data)
+npm run check-cli        # Verify installed Claude CLI environment
 ```
 
-### Claude Code Permission Issues (Windows/WSL)
+## Keyboard Shortcuts
 
-If you encounter the error: `Error output dangerously skip permissions cannot be used which is root sudo privileges for security reasons`
-
-**Solution:**
-1. Do not run Claude Code with `sudo` or as root user
-2. Ensure proper file ownership in WSL:
-   ```bash
-   # Check current user
-   whoami
-   
-   # Change ownership of project directory to current user
-   sudo chown -R $(whoami):$(whoami) ~/Claudable
-   ```
-3. If using WSL, make sure you're running Claude Code from your user account, not root
-4. Verify Claude Code installation permissions:
-   ```bash
-   # Reinstall Claude Code without sudo
-   npm install -g @anthropic-ai/claude-code --unsafe-perm=false
-   ```
+| Shortcut | Action |
+| --- | --- |
+| `Cmd/Ctrl + P` | Switch to Code view and focus Quick File Search |
+| `Cmd/Ctrl + S` | Save current file in the Code Editor |
+| `Cmd/Ctrl + Enter` | Send chat prompt |
+| `ArrowUp` / `ArrowDown` | Cycle through prompt history on single-line input |
 
 ## Integration Guide
 
 ### GitHub
-**Get Token:** [GitHub Personal Access Tokens](https://github.com/settings/tokens) → Generate new token (classic) → Select `repo` scope
+1. **Get Token**: [GitHub Personal Access Tokens](https://github.com/settings/tokens) → Generate new token (classic) → select `repo` scope
+2. **Connect**: Settings → Service Integrations → GitHub → enter token → create or link a repository
 
-**Connect:** Settings → Service Integrations → GitHub → Enter token → Create or connect repository
-
-### Vercel  
-**Get Token:** [Vercel Account Settings](https://vercel.com/account/tokens) → Create Token
-
-**Connect:** Settings → Service Integrations → Vercel → Enter token → Create new project for deployment
+### Vercel
+1. **Get Token**: [Vercel Account Settings](https://vercel.com/account/tokens) → Create Token
+2. **Connect**: Settings → Service Integrations → Vercel → enter token → deploy in one click
 
 ### Supabase
-**Get Credentials:** [Supabase Dashboard](https://supabase.com/dashboard) → Your Project → Settings → API
-- Project URL: `https://xxxxx.supabase.co`  
-- Anon Key: Public key for client-side
-- Service Role Key: Secret key for server-side
+1. **Get Credentials**: [Supabase Dashboard](https://supabase.com/dashboard) → Your Project → Settings → API
+2. **Connect**: Provide your Project URL, Anon Key, and Service Role Key in Settings → Service Integrations
 
+## Troubleshooting
+
+- **Database migration conflicts**: If you upgraded from an older version and hit Prisma schema errors, reset the local SQLite database (back up `data/cc.db` first if needed):
+  ```bash
+  npm run prisma:reset
+  ```
+- **Port already in use**: Claudable automatically detects free ports on startup; check `.env` / `.env.local` for assigned ports.
+- **Disable Turbopack for a project preview**: Set `CLAUDABLE_DISABLE_TURBOPACK=1` in your environment if a custom Next.js plugin requires webpack dev mode.
+- **Claude Code permission issues (Windows / WSL)**: Do not run Claude Code as `root` or with `sudo`. Ensure directory ownership belongs to your user:
+  ```bash
+  sudo chown -R $(whoami):$(whoami) ~/Claudable
+  npm install -g @anthropic-ai/claude-code --unsafe-perm=false
+  ```
+
+## Roadmap
+
+- **Native MCP Server Management UI** — Configure and attach Model Context Protocol tools per project
+- **Website Cloning** — Bootstrap a new project from a reference URL
+- **Multi-Agent Workflows** — Parallel specialized subagents for design, backend, and QA
 
 ## License
 
-MIT License.
-
-## Upcoming Features
-These features are in development and will be opened soon.
-- **Native MCP Support** - Model Context Protocol integration for enhanced agent capabilities
-- **Checkpoints for Chat** - Save and restore conversation/codebase states
-- **Enhanced Agent System** - Subagents, AGENTS.md integration
-- **Website Cloning** - You can start a project from a reference URL.
-- Various bug fixes and community PR merges
-
-We're working hard to deliver the features you've been asking for. Stay tuned!
+[MIT License](LICENSE)
 
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=opactorai/Claudable&type=Date)](https://www.star-history.com/#opactorai/Claudable&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=anymorph-ai/Claudable&type=Date)](https://www.star-history.com/#anymorph-ai/Claudable&Date)
