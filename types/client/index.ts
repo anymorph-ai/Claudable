@@ -4,5 +4,5 @@
  */
 
 export * from './project';
-export type { GlobalSettings, CLIConfig, CreateProjectCLIOption } from './modal';
+export type { GlobalSettings, CLIConfig } from './modal';
 export * from '../shared';

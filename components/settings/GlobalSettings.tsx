@@ -28,6 +28,9 @@ interface CLIOption {
   brandColor: string;
   downloadUrl: string;
   installCommand: string;
+  authLabel: string;
+  authCommand: string;
+  versionCommand: string;
   enabled?: boolean;
 }
 
@@ -35,74 +38,62 @@ const CLI_OPTIONS: CLIOption[] = [
   {
     id: 'claude',
     name: 'Claude Code',
-    icon: '',
+    icon: '/claude.png',
     description: 'Anthropic Claude with advanced reasoning',
     color: 'from-orange-500 to-red-600',
     brandColor: '#DE7356',
     downloadUrl: 'https://docs.anthropic.com/en/docs/claude-code/overview',
     installCommand: 'npm install -g @anthropic-ai/claude-code',
+    authLabel: 'Start Claude and sign in',
+    authCommand: 'claude',
+    versionCommand: 'claude --version',
     enabled: true,
     models: getModelDefinitionsForCli('claude').map(({ id, name }) => ({ id, name })),
   },
   {
     id: 'codex',
     name: 'Codex CLI',
-    icon: '',
+    icon: '/oai.png',
     description: 'OpenAI Codex agent with GPT models',
     color: 'from-slate-900 to-gray-700',
     brandColor: '#000000',
     downloadUrl: 'https://github.com/openai/codex',
     installCommand: 'npm install -g @openai/codex',
+    authLabel: 'Start Codex and sign in',
+    authCommand: 'codex',
+    versionCommand: 'codex --version',
     enabled: true,
     models: getModelDefinitionsForCli('codex').map(({ id, name }) => ({ id, name })),
   },
   {
-    id: 'cursor',
-    name: 'Cursor Agent',
-    icon: '',
-    description: 'Cursor CLI with multi-model router and autonomous tooling',
-    color: 'from-slate-500 to-gray-600',
-    brandColor: '#6B7280',
-    downloadUrl: 'https://docs.cursor.com/en/cli/overview',
-    installCommand: 'curl https://cursor.com/install -fsS | bash',
+    id: 'gemini',
+    name: 'Gemini',
+    icon: '/gemini.png',
+    description: 'Google Gemini agent through the Antigravity CLI',
+    color: 'from-blue-400 to-purple-600',
+    brandColor: '#4285F4',
+    downloadUrl: 'https://antigravity.google/docs/getting-started?tab=cli',
+    installCommand: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+    authLabel: 'Start the Antigravity CLI and sign in with Google',
+    authCommand: 'agy',
+    versionCommand: 'agy --version',
     enabled: true,
-    models: getModelDefinitionsForCli('cursor').map(({ id, name }) => ({ id, name })),
+    models: getModelDefinitionsForCli('gemini').map(({ id, name }) => ({ id, name })),
   },
   {
-    id: 'qwen',
-    name: 'Qwen Coder',
-    icon: '',
-    description: 'Alibaba Qwen Code CLI with sandbox capabilities',
-    color: 'from-emerald-500 to-teal-600',
-    brandColor: '#11A97D',
-    downloadUrl: 'https://github.com/QwenLM/qwen-code',
-    installCommand: 'npm install -g @qwen-code/qwen-code',
+    id: 'opencode',
+    name: 'OpenCode',
+    icon: '/opencode.svg',
+    description: 'Open-source coding agent for models from many providers',
+    color: 'from-neutral-800 to-neutral-500',
+    brandColor: '#1F1F1F',
+    downloadUrl: 'https://opencode.ai/docs/',
+    installCommand: 'curl -fsSL https://opencode.ai/v2/install | bash',
+    authLabel: 'Connect a model provider',
+    authCommand: 'opencode auth login',
+    versionCommand: 'opencode --version',
     enabled: true,
-    models: getModelDefinitionsForCli('qwen').map(({ id, name }) => ({ id, name })),
-  },
-  {
-    id: 'glm',
-    name: 'GLM CLI',
-    icon: '',
-    description: 'Zhipu GLM agent running on Claude Code runtime',
-    color: 'from-blue-500 to-indigo-600',
-    brandColor: '#1677FF',
-    downloadUrl: 'https://docs.z.ai/devpack/tool/claude',
-    installCommand: 'zai devpack install claude',
-    enabled: true,
-    models: getModelDefinitionsForCli('glm').map(({ id, name }) => ({ id, name })),
-  },
-  {
-    id: 'minimax',
-    name: 'MiniMax CLI',
-    icon: '',
-    description: 'MiniMax agent running through Claude Code runtime',
-    color: 'from-purple-500 to-fuchsia-600',
-    brandColor: '#FF2E5F',
-    downloadUrl: 'https://platform.minimax.io/docs',
-    installCommand: 'npm install -g @anthropic-ai/claude-code',
-    enabled: true,
-    models: getModelDefinitionsForCli('minimax').map(({ id, name }) => ({ id, name })),
+    models: getModelDefinitionsForCli('opencode').map(({ id, name }) => ({ id, name })),
   },
 ];
 
@@ -133,7 +124,6 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
   const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [selectedCLI, setSelectedCLI] = useState<CLIOption | null>(null);
-  const [apiKeyVisibility, setApiKeyVisibility] = useState<Record<string, boolean>>({});
 
   // Show toast function
   const showToast = (message: string, type: 'success' | 'error') => {
@@ -287,38 +277,6 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
           model: normalizeModelId(cliId, modelId)
         }
       }
-    }));
-  };
-
-  const setCliApiKey = (cliId: string, apiKey: string) => {
-    setGlobalSettings(prev => {
-      const nextCliSettings = { ...(prev?.cli_settings ?? {}) };
-      const existing = { ...(nextCliSettings[cliId] ?? {}) };
-      const trimmed = apiKey.trim();
-
-      if (trimmed.length > 0) {
-        existing.apiKey = trimmed;
-        nextCliSettings[cliId] = existing;
-      } else {
-        delete existing.apiKey;
-        if (Object.keys(existing).length > 0) {
-          nextCliSettings[cliId] = existing;
-        } else {
-          delete nextCliSettings[cliId];
-        }
-      }
-
-      return {
-        ...prev,
-        cli_settings: nextCliSettings,
-      };
-    });
-  };
-
-  const toggleApiKeyVisibility = (cliId: string) => {
-    setApiKeyVisibility(prev => ({
-      ...prev,
-      [cliId]: !prev[cliId],
     }));
   };
 
@@ -541,29 +499,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                       >
                         <div className="flex items-start gap-3 mb-3">
                           <div className={`flex-shrink-0 ${!isInstalled ? 'opacity-40' : ''}`}>
-                            {cli.id === 'claude' && (
-                              <Image src="/claude.png" alt="Claude" width={32} height={32} className="w-8 h-8" />
-                            )}
-                            {cli.id === 'cursor' && (
-                              <Image src="/cursor.png" alt="Cursor" width={32} height={32} className="w-8 h-8" />
-                            )}
-                            {cli.id === 'codex' && (
-                              <Image src="/oai.png" alt="Codex" width={32} height={32} className="w-8 h-8" />
-                            )}
-                            {cli.id === 'qwen' && (
-                              <Image src="/qwen.png" alt="Qwen" width={32} height={32} className="w-8 h-8" />
-                            )}
-                            {cli.id === 'glm' && (
-                              <Image src="/glm.svg" alt="GLM" width={32} height={32} className="w-8 h-8" />
-                            )}
-                            {cli.id === 'minimax' && (
-                              <div className="w-8 h-8 rounded-md flex items-center justify-center text-white text-xs font-bold" style={{ backgroundColor: '#FF2E5F' }}>
-                                MM
-                              </div>
-                            )}
-                            {cli.id === 'gemini' && (
-                              <Image src="/gemini.png" alt="Gemini" width={32} height={32} className="w-8 h-8" />
-                            )}
+                            <Image src={cli.icon} alt={cli.name} width={32} height={32} className="w-8 h-8" />
                           </div>
                           <div className={`flex-1 min-w-0 ${!isInstalled ? 'opacity-40' : ''}`}>
                             <div className="flex items-center gap-2">
@@ -589,9 +525,6 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                               className="w-full px-3 py-1.5 border border-gray-200/50 rounded-full bg-transparent hover:bg-gray-50 text-gray-700 text-xs font-medium transition-colors focus:outline-none focus:ring-0"
                             >
                               <option value="">Select model</option>
-                              {cli.id === 'minimax' && settings.model && !cli.models.some(model => model.id === settings.model) && (
-                                <option value={settings.model}>{settings.model} (saved)</option>
-                              )}
                               {cli.models.map(model => (
                                 <option key={model.id} value={model.id}>
                                   {model.name}
@@ -599,100 +532,6 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                               ))}
                             </select>
 
-                            {cli.id === 'glm' && (
-                              <div className="space-y-1.5">
-                                <label className="text-xs font-medium text-gray-600 ">
-                                  API Key
-                                </label>
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type={apiKeyVisibility[cli.id] ? 'text' : 'password'}
-                                    value={settings.apiKey ?? ''}
-                                    onChange={(e) => setCliApiKey(cli.id, e.target.value)}
-                                    placeholder="Enter GLM API key"
-                                    className="flex-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-200"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.preventDefault();
-                                      event.stopPropagation();
-                                      toggleApiKeyVisibility(cli.id);
-                                    }}
-                                    className="px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 border border-gray-200 rounded-lg bg-white transition-colors"
-                                  >
-                                    {apiKeyVisibility[cli.id] ? 'Hide' : 'Show'}
-                                  </button>
-                                </div>
-                                <p className="text-[11px] text-gray-500 leading-snug">
-                                  Stored locally and injected as <code className="font-mono">ZHIPU_API_KEY</code> (and aliases) when running GLM.
-                                  Leave blank to rely on server environment variables instead.
-                                </p>
-                              </div>
-                            )}
-                            {cli.id === 'cursor' && (
-                              <div className="space-y-1.5">
-                                <label className="text-xs font-medium text-gray-600 ">
-                                  API Key (optional)
-                                </label>
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type={apiKeyVisibility[cli.id] ? 'text' : 'password'}
-                                    value={settings.apiKey ?? ''}
-                                    onChange={(e) => setCliApiKey(cli.id, e.target.value)}
-                                    placeholder="Enter Cursor API key"
-                                    className="flex-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-200"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.preventDefault();
-                                      event.stopPropagation();
-                                      toggleApiKeyVisibility(cli.id);
-                                    }}
-                                    className="px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 border border-gray-200 rounded-lg bg-white transition-colors"
-                                  >
-                                    {apiKeyVisibility[cli.id] ? 'Hide' : 'Show'}
-                                  </button>
-                                </div>
-                                <p className="text-[11px] text-gray-500 leading-snug">
-                                  Injected as <code className="font-mono">CURSOR_API_KEY</code> and passed to <code className="font-mono">cursor-agent</code>.
-                                  Leave blank to rely on the logged-in Cursor CLI session.
-                                </p>
-                              </div>
-                            )}
-                            {cli.id === 'minimax' && (
-                              <div className="space-y-1.5">
-                                <label className="text-xs font-medium text-gray-600 ">
-                                  API Key
-                                </label>
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type={apiKeyVisibility[cli.id] ? 'text' : 'password'}
-                                    value={settings.apiKey ?? ''}
-                                    onChange={(e) => setCliApiKey(cli.id, e.target.value)}
-                                    placeholder="Enter MiniMax API key"
-                                    className="flex-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-200"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.preventDefault();
-                                      event.stopPropagation();
-                                      toggleApiKeyVisibility(cli.id);
-                                    }}
-                                    className="px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 border border-gray-200 rounded-lg bg-white transition-colors"
-                                  >
-                                    {apiKeyVisibility[cli.id] ? 'Hide' : 'Show'}
-                                  </button>
-                                </div>
-                                <p className="text-[11px] text-gray-500 leading-snug">
-                                  Stored locally and injected as <code className="font-mono">MINIMAX_API_KEY</code> when running MiniMax.
-                                  Set <code className="font-mono">MINIMAX_REGION</code> to <code className="font-mono">cn_zh</code> to use the China endpoint.
-                                  Leave blank to rely on server environment variables instead.
-                                </p>
-                              </div>
-                            )}
                           </div>
                         ) : (
                           <div onClick={(e) => e.stopPropagation()}>
@@ -898,15 +737,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
             <div className="p-5 border-b border-gray-200 ">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  {selectedCLI.id === 'claude' && (
-                    <Image src="/claude.png" alt="Claude" width={32} height={32} className="w-8 h-8" />
-                  )}
-                  {selectedCLI.id === 'cursor' && (
-                    <Image src="/cursor.png" alt="Cursor" width={32} height={32} className="w-8 h-8" />
-                  )}
-                  {selectedCLI.id === 'codex' && (
-                    <Image src="/oai.png" alt="Codex" width={32} height={32} className="w-8 h-8" />
-                  )}
+                  <Image src={selectedCLI.icon} alt={selectedCLI.name} width={32} height={32} className="w-8 h-8" />
                   <div>
                     <h3 className="text-lg font-semibold text-gray-900 ">
                       Install {selectedCLI.name}
@@ -968,37 +799,18 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                   <span className="flex items-center justify-center w-6 h-6 rounded-full text-white text-xs" style={{ backgroundColor: selectedCLI.brandColor }}>
                     2
                   </span>
-                  {selectedCLI.id === 'gemini' && 'Authenticate (OAuth or API Key)'}
-                  {selectedCLI.id === 'glm' && 'Authenticate (Z.ai DevPack login)'}
-                  {selectedCLI.id === 'minimax' && 'Authenticate (MiniMax API key)'}
-                  {selectedCLI.id === 'qwen' && 'Authenticate (Qwen OAuth or API Key)'}
-                  {selectedCLI.id === 'codex' && 'Start Codex and sign in'}
-                  {selectedCLI.id === 'claude' && 'Start Claude and sign in'}
-                  {selectedCLI.id === 'cursor' && 'Start Cursor CLI and sign in'}
+                  {selectedCLI.authLabel}
                 </div>
                 <div className="ml-8 flex items-center gap-2 bg-gray-100 rounded-lg px-3 py-2">
                   <code className="text-sm text-gray-800 flex-1">
-                    {selectedCLI.id === 'claude' ? 'claude' :
-                     selectedCLI.id === 'cursor' ? 'cursor-agent' :
-                     selectedCLI.id === 'codex' ? 'codex' :
-                     selectedCLI.id === 'qwen' ? 'qwen' :
-                     selectedCLI.id === 'glm' ? 'zai' :
-                     selectedCLI.id === 'minimax' ? 'claude' :
-                     selectedCLI.id === 'gemini' ? 'gemini' : ''}
+                    {selectedCLI.authCommand}
                   </code>
                   <button
                     type="button"
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      const authCmd = selectedCLI.id === 'claude' ? 'claude' :
-                                      selectedCLI.id === 'cursor' ? 'cursor-agent' :
-                                      selectedCLI.id === 'codex' ? 'codex' :
-                                      selectedCLI.id === 'qwen' ? 'qwen' :
-                                      selectedCLI.id === 'glm' ? 'zai' :
-                                      selectedCLI.id === 'minimax' ? 'claude' :
-                                      selectedCLI.id === 'gemini' ? 'gemini' : '';
-                      if (authCmd) navigator.clipboard.writeText(authCmd);
+                      navigator.clipboard.writeText(selectedCLI.authCommand);
                       showToast('Command copied to clipboard', 'success');
                     }}
                     className="text-gray-500 hover:text-gray-700 "
@@ -1021,27 +833,14 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'general'
                 </div>
                 <div className="ml-8 flex items-center gap-2 bg-gray-100 rounded-lg px-3 py-2">
                   <code className="text-sm text-gray-800 flex-1">
-                    {selectedCLI.id === 'claude' ? 'claude --version' :
-                     selectedCLI.id === 'cursor' ? 'cursor-agent --version' :
-                     selectedCLI.id === 'codex' ? 'codex --version' :
-                     selectedCLI.id === 'qwen' ? 'qwen --version' :
-                     selectedCLI.id === 'glm' ? 'zai --version' :
-                     selectedCLI.id === 'minimax' ? 'claude --version' :
-                     selectedCLI.id === 'gemini' ? 'gemini --version' : ''}
+                    {selectedCLI.versionCommand}
                   </code>
                   <button
                     type="button"
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      const versionCmd = selectedCLI.id === 'claude' ? 'claude --version' :
-                                        selectedCLI.id === 'cursor' ? 'cursor-agent --version' :
-                                        selectedCLI.id === 'codex' ? 'codex --version' :
-                                        selectedCLI.id === 'qwen' ? 'qwen --version' :
-                                        selectedCLI.id === 'glm' ? 'zai --version' :
-                                        selectedCLI.id === 'minimax' ? 'claude --version' :
-                                        selectedCLI.id === 'gemini' ? 'gemini --version' : '';
-                      if (versionCmd) navigator.clipboard.writeText(versionCmd);
+                      navigator.clipboard.writeText(selectedCLI.versionCommand);
                       showToast('Command copied to clipboard', 'success');
                     }}
                     className="text-gray-500 hover:text-gray-700 "

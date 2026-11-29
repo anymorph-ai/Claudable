@@ -34,14 +34,15 @@ const MIN_CLAUDE_CODE_PATCH = {
 
 async function main() {
   const cli = load('lib/constants/cliModels');
+  const cliOptions = load('lib/utils/cliOptions');
   const catalog = name => cli.getModelDefinitionsForCli(name).map(model => model.id);
+  assert.deepEqual([...cliOptions.ACTIVE_CLI_IDS], ['claude', 'codex', 'gemini', 'opencode']);
   assert.deepEqual(catalog('claude'), Object.keys(MIN_CLAUDE_CODE_PATCH));
   assert.deepEqual(catalog('codex'), ['codex-default', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
-  assert.deepEqual(catalog('cursor'), ['auto', 'composer-2.5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-5.6-sol']);
-  assert.deepEqual(catalog('qwen'), ['qwen-default', 'qwen3.8-max', 'qwen3.7-max', 'qwen3-coder-plus']);
-  assert.deepEqual(catalog('glm'), ['glm-5.4', 'glm-5.3', 'glm-5.3-flash']);
+  assert.deepEqual(catalog('gemini'), ['gemini-default', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen']);
+  assert.deepEqual(catalog('opencode'), ['opencode-default', 'zai-coding-plan/glm-5.4', 'alibaba/qwen4-max', 'minimax/MiniMax-M3.1-Flash']);
 
-  const defaults = { claude: 'claude-sonnet-5-5', codex: 'codex-default', cursor: 'auto', qwen: 'qwen-default', glm: 'glm-5.4' };
+  const defaults = { claude: 'claude-sonnet-5-5', codex: 'codex-default', gemini: 'gemini-default', opencode: 'opencode-default' };
   for (const [name, model] of Object.entries(defaults)) {
     assert.equal(cli.getDefaultModelForCli(name), model);
     assert(catalog(name).includes(model), name + ' default is not in its catalog');
@@ -59,19 +60,21 @@ async function main() {
     ['codex', 'gpt-5', 'codex-default'],
     ['codex', 'gpt-4o-mini', 'codex-default'],
     ['codex', 'GPT-6.2-Sol', 'gpt-6.2-sol'],
-    ['cursor', 'gpt-5', 'auto'],
-    ['cursor', 'sonnet-4-thinking', 'claude-sonnet-5-5'],
-    ['cursor', 'opus-4.6', 'claude-opus-5-5'],
-    ['qwen', 'qwen3-coder-plus', 'qwen3-coder-plus'],
-    ['qwen', 'qwen3-coder-pro', 'qwen-default'],
-    ['qwen', 'qwen3-coder', 'qwen-default'],
-    ['glm', 'glm-4.6', 'glm-5.4'],
-    ['glm', 'GLM-5.3-Flash', 'glm-5.3-flash'],
+    ['gemini', 'gemini-2.5-pro', 'gemini-default'],
+    ['gemini', 'Gemini-4-Neon', 'gemini-4-neon'],
+    ['opencode', 'minimax/minimax-m3.1-flash', 'minimax/MiniMax-M3.1-Flash'],
+    ['opencode', 'deepseek/deepseek-v4-pro', 'opencode-default'],
   ];
   for (const [name, stored, expected] of storedSelections) {
     assert.equal(cli.normalizeModelId(name, stored), expected, name + ' ' + stored);
   }
-  console.log('PASS catalogs, defaults, and stored selections');
+
+  // Projects and settings saved with a removed agent run on Claude Code with its default model.
+  for (const removed of ['cursor', 'qwen', 'glm', 'minimax']) {
+    assert.equal(cliOptions.sanitizeActiveCli(removed), 'claude', removed);
+    assert.equal(cliOptions.normalizeModelForCli(removed, 'auto'), 'claude-sonnet-5-5', removed);
+  }
+  console.log('PASS catalogs, defaults, stored selections, and removed agents');
 
   // Exercise the pinned Agent SDK/CLI against a local Anthropic-compatible endpoint.
   const requests = [];
@@ -100,7 +103,7 @@ async function main() {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'claudable-models-'));
   try {
     const { query } = await import('@anthropic-ai/claude-agent-sdk');
-    for (const model of [...catalog('claude'), cli.getDefaultModelForCli('glm')]) {
+    for (const model of catalog('claude')) {
       const abortController = new AbortController();
       const timer = setTimeout(() => abortController.abort(), 30000);
       const start = requests.length;

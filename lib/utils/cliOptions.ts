@@ -1,13 +1,13 @@
 import { CLI_OPTIONS, type CLIOption } from '@/types/cli';
 import { getModelDefinitionsForCli, normalizeModelId } from '@/lib/constants/cliModels';
 
-export const ACTIVE_CLI_IDS = ['claude', 'codex', 'cursor', 'qwen', 'glm', 'minimax'] as const;
+export const ACTIVE_CLI_IDS = ['claude', 'codex', 'gemini', 'opencode'] as const;
 
 export type ActiveCliId = (typeof ACTIVE_CLI_IDS)[number];
 
 const ACTIVE_CLI_ID_SET = new Set<ActiveCliId>(ACTIVE_CLI_IDS);
 
-const isActiveCliId = (value: string): value is ActiveCliId => {
+export const isActiveCliId = (value: string): value is ActiveCliId => {
   return ACTIVE_CLI_ID_SET.has(value as ActiveCliId);
 };
 
@@ -85,7 +85,6 @@ export interface ActiveModelOption {
 
 export const buildActiveModelOptions = (
   statuses: Record<string, ModelAvailabilityEntry>,
-  selection?: { cli: string; model: string },
 ): ActiveModelOption[] => {
   const options: ActiveModelOption[] = [];
 
@@ -107,19 +106,6 @@ export const buildActiveModelOptions = (
       });
     });
   });
-
-  if (selection?.cli === 'minimax' && selection.model.trim()) {
-    const model = normalizeModelId('minimax', selection.model);
-    if (!options.some(option => option.cli === 'minimax' && option.id === model)) {
-      options.push({
-        id: model,
-        name: `${model} (saved)`,
-        cli: 'minimax',
-        cliName: ACTIVE_CLI_NAME_MAP.minimax,
-        available: Boolean(statuses.minimax?.available ?? statuses.minimax?.configured ?? true),
-      });
-    }
-  }
 
   return options;
 };
