@@ -158,8 +158,7 @@ export function useUserRequests({ projectId }: UseUserRequestsOptions) {
   const createRequest = useCallback((
     requestId: string,
     messageId: string,
-    instruction: string,
-    type: 'act' | 'chat' = 'act'
+    instruction: string
   ) => {
     registerActiveRequest(requestId);
     // Check status immediately via polling

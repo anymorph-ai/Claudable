@@ -2258,7 +2258,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     return toRelativePath(text);
   };
 
-  // Function to clean user messages by removing think hard instruction and chat mode instructions
+  // Removes the think hard instruction and the instruction that the former Chat mode added to saved messages
   const cleanUserMessage = (content: string) => {
     if (!content) return content;
     

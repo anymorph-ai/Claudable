@@ -58,5 +58,3 @@ export interface WebSocketEventData {
   };
   timestamp?: string;
 }
-
-export type ChatMode = 'chat' | 'act';

@@ -260,7 +260,6 @@ export default function ChatPage() {
 
   // Track active optimistic messages by requestId
   const optimisticMessagesRef = useRef<Map<string, any>>(new Map());
-  const [mode, setMode] = useState<'act' | 'chat'>('act');
   const [isRunning, setIsRunning] = useState(false);
   const [isSseFallbackActive, setIsSseFallbackActive] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
@@ -438,7 +437,7 @@ export default function ChatPage() {
           ? result.user_message_id
           : '';
 
-      createRequest(resolvedRequestId, userMessageId, initialPrompt, 'act');
+      createRequest(resolvedRequestId, userMessageId, initialPrompt);
       setPrompt('');
 
       const newUrl = new URL(window.location.href);
@@ -1859,18 +1858,12 @@ const persistProjectPreferences = useCallback(
       finalMessage = `${elementContext}\n\n${finalMessage}`.trim();
     }
 
-    // Add additional instructions in Chat Mode
-    if (mode === 'chat') {
-      finalMessage = finalMessage + "\n\nDo not modify code, only answer to the user's request.";
-    }
-
     // Create request fingerprint for deduplication
     const requestFingerprint = JSON.stringify({
       message: finalMessage.trim(),
       imageCount: imagesToUse.length,
       cliPreference: preferredCli,
       model: selectedModel,
-      mode
     });
 
     // Check for duplicate pending requests
@@ -2090,7 +2083,7 @@ const persistProjectPreferences = useCallback(
           ? result.user_message_id
           : '';
 
-      createRequest(resolvedRequestId, userMessageId, finalMessage, mode);
+      createRequest(resolvedRequestId, userMessageId, finalMessage);
       setSelectedElement(null);
       setPrompt('');
       // Clean up old format images if any
@@ -3255,9 +3248,6 @@ const persistProjectPreferences = useCallback(
                 onStop={handleStopGeneration}
                 disabled={isRunning || hasActiveRequests}
                 isRunning={isRunning || hasActiveRequests}
-                placeholder={mode === 'act' ? "Ask Claudable..." : "Chat with Claudable..."}
-                mode={mode}
-                onModeChange={setMode}
                 projectId={projectId}
                 preferredCli={preferredCli}
                 selectedModel={selectedModel}
