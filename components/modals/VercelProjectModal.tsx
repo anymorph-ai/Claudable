@@ -166,8 +166,8 @@ export default function VercelProjectModal({
           </button>
         </div>
 
-        <div className="mb-4 p-3 bg-blue-50 rounded-lg">
-          <p className="text-sm text-blue-700 ">
+        <div className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+          <p className="text-sm text-gray-700">
             This will create a new Vercel project and link it to your existing GitHub repository.
           </p>
         </div>
@@ -182,7 +182,7 @@ export default function VercelProjectModal({
               value={vercelProjectName}
               onChange={(e) => setVercelProjectName(e.target.value)}
               placeholder="my-awesome-project"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 "
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500/40 bg-white text-gray-900 "
               required
               disabled={isLoading}
             />
@@ -198,7 +198,7 @@ export default function VercelProjectModal({
             <select
               value={framework}
               onChange={(e) => setFramework(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 "
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500/40 bg-white text-gray-900 "
               disabled={isLoading}
             >
               <option value="nextjs">Next.js</option>
@@ -221,7 +221,7 @@ export default function VercelProjectModal({
               value={teamId}
               onChange={(e) => setTeamId(e.target.value)}
               placeholder="team_xxxxxxxxx"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 "
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500/40 bg-white text-gray-900 "
               disabled={isLoading}
             />
             <p className="text-xs text-gray-500 mt-1">

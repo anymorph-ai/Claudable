@@ -364,7 +364,7 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
                       href="https://supabase.com/dashboard/account/tokens"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-blue-500 hover:underline"
+                      className="text-brand-700 hover:underline"
                     >
                       Open Supabase Dashboard
                     </a>
@@ -394,7 +394,7 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
                   <select
                     value={selectedOrgId}
                     onChange={(e) => setSelectedOrgId(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500/40"
                   >
                     {organizations.map(org => (
                       <option key={org.id} value={org.id}>
@@ -413,7 +413,7 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
                     value={supabaseProjectName}
                     onChange={(e) => setSupabaseProjectName(e.target.value)}
                     placeholder="Enter project name"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500/40"
                   />
                 </div>
 
@@ -424,7 +424,7 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
                   <select
                     value={selectedRegion}
                     onChange={(e) => setSelectedRegion(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500/40"
                   >
                     {regions.map(region => (
                       <option key={region.id} value={region.id}>
@@ -443,12 +443,12 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
                     value={dbPassword}
                     onChange={(e) => setDbPassword(e.target.value)}
                     placeholder="Secure password for your database"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500/40"
                   />
                   <button
                     type="button"
                     onClick={() => setDbPassword(generateSecurePassword())}
-                    className="text-xs text-blue-500 hover:underline mt-1"
+                    className="text-xs text-brand-700 hover:underline mt-1"
                   >
                     Generate secure password
                   </button>

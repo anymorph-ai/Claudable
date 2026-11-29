@@ -3,7 +3,7 @@ import React, { useEffect, useState, useRef, ReactElement, useCallback } from 'r
 import { motion, AnimatePresence } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import { useWebSocket } from '@/hooks/useWebSocket';
-import { Brain } from 'lucide-react';
+import { Brain, Loader2, MessageCircle } from 'lucide-react';
 import ToolResultItem from './ToolResultItem';
 import ThinkingSection from './ThinkingSection';
 import type { ChatMessage, RealtimeEvent, RealtimeStatus } from '@/types';
@@ -12,28 +12,47 @@ import { toRelativePath } from '@/lib/utils/path';
 
 const BASE_MARKDOWN_COMPONENTS = {
   p: ({ children }: { children?: React.ReactNode }) => (
-    <p className="mb-2 last:mb-0 break-words">{children}</p>
+    <p className="mb-2.5 last:mb-0 break-words">{children}</p>
   ),
   strong: ({ children }: { children?: React.ReactNode }) => (
-    <strong className="font-medium">{children}</strong>
+    <strong className="font-semibold text-gray-900">{children}</strong>
   ),
   em: ({ children }: { children?: React.ReactNode }) => (
     <em className="italic">{children}</em>
   ),
   code: ({ children }: { children?: React.ReactNode }) => (
-    <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono">{children}</code>
+    <code className="rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[12.5px] text-gray-800">{children}</code>
   ),
   pre: ({ children }: { children?: React.ReactNode }) => (
-    <pre className="bg-gray-100 p-3 rounded-lg my-2 overflow-x-auto text-xs break-words">{children}</pre>
+    <pre className="my-2.5 overflow-x-auto break-words rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs [&_code]:bg-transparent [&_code]:p-0">{children}</pre>
   ),
   ul: ({ children }: { children?: React.ReactNode }) => (
-    <ul className="list-disc list-inside mb-2 space-y-1">{children}</ul>
+    <ul className="mb-2.5 list-disc space-y-1 pl-5 marker:text-gray-400">{children}</ul>
   ),
   ol: ({ children }: { children?: React.ReactNode }) => (
-    <ol className="list-decimal list-inside mb-2 space-y-1">{children}</ol>
+    <ol className="mb-2.5 list-decimal space-y-1 pl-5 marker:text-gray-400">{children}</ol>
   ),
   li: ({ children }: { children?: React.ReactNode }) => (
-    <li className="mb-1 break-words">{children}</li>
+    <li className="break-words pl-0.5">{children}</li>
+  ),
+  h1: ({ children }: { children?: React.ReactNode }) => (
+    <h3 className="mb-1.5 mt-4 text-[15px] font-semibold text-gray-900 first:mt-0">{children}</h3>
+  ),
+  h2: ({ children }: { children?: React.ReactNode }) => (
+    <h3 className="mb-1.5 mt-4 text-[15px] font-semibold text-gray-900 first:mt-0">{children}</h3>
+  ),
+  h3: ({ children }: { children?: React.ReactNode }) => (
+    <h4 className="mb-1 mt-3 text-sm font-semibold text-gray-900 first:mt-0">{children}</h4>
+  ),
+  a: ({ children, href }: { children?: React.ReactNode; href?: string }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="font-medium text-brand-600 underline decoration-brand-300 underline-offset-2 hover:text-brand-700"
+    >
+      {children}
+    </a>
   ),
 };
 
@@ -46,14 +65,14 @@ const PLANNING_MARKDOWN_COMPONENTS = {
     );
     if (hasPlanning) {
       return (
-        <p className="mb-2 last:mb-0 break-words">
-          <code className="bg-gray-100 px-2 py-1 rounded text-xs font-mono">
+        <p className="mb-2.5 last:mb-0 break-words">
+          <code className="rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[12.5px] text-gray-800">
             Planning for next moves...
           </code>
         </p>
       );
     }
-    return <p className="mb-2 last:mb-0 break-words">{children}</p>;
+    return <p className="mb-2.5 last:mb-0 break-words">{children}</p>;
   },
 };
 
@@ -2608,13 +2627,13 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     const { type, data } = selectedLog;
 
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/30 p-4 backdrop-blur-[2px]">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.9 }}
         >
-          <div className="bg-white rounded-lg p-6 max-w-4xl max-h-[80vh] overflow-auto border border-gray-200 ">
+          <div className="max-h-[80vh] max-w-4xl overflow-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-xl">
           <div className="flex justify-between items-center mb-4">
             <h3 className="text-lg font-semibold text-gray-900 ">Log Details</h3>
             <button
@@ -2716,11 +2735,11 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
   }, [onAddUserMessage]);
 
   return (
-    <div className="flex flex-col h-full bg-white ">
+    <div className="flex h-full flex-col">
 
       {/* Error Display */}
       {hasError && (
-        <div className="mx-8 mt-3 p-4 bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-800 rounded-lg">
+        <div className="mx-4 mt-3 rounded-xl border border-red-200 bg-red-50 p-3.5">
           <div className="flex items-start justify-between">
             <div className="flex items-start">
               <div className="flex-shrink-0">
@@ -2755,11 +2774,11 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
       )}
 
       {/* Display messages and logs together */}
-      <div className="flex-1 overflow-y-auto px-8 py-3 space-y-2 custom-scrollbar ">
+      <div className="custom-scrollbar flex-1 overflow-y-auto px-4 pb-4 pt-1">
         {isLoading && !hasLoadedOnce && !hasError && (
           <div className="flex items-center justify-center h-32 text-gray-400 text-sm">
             <div className="flex flex-col items-center">
-              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-gray-900 mb-2 mx-auto"></div>
+              <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-gray-400" />
               <p>Loading chat history...</p>
             </div>
           </div>
@@ -2768,7 +2787,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         {!isLoading && messages.length === 0 && logs.length === 0 && (
           <div className="flex items-center justify-center h-32 text-gray-400 text-sm">
             <div className="text-center">
-              <div className="text-2xl mb-2">💬</div>
+              <MessageCircle className="mx-auto mb-2 h-5 w-5 text-gray-400" />
               <p>Start a conversation with your agent</p>
             </div>
           </div>
@@ -2779,7 +2798,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
           <div className="mb-4 flex justify-center">
             <button
               onClick={loadOlderMessages}
-              className="px-4 py-2 text-sm text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+              className="rounded-full border border-gray-200 bg-white px-3.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
               disabled={isLoading}
             >
               {isLoading ? 'Loading...' : `Load older messages (${totalMessageCount - messages.length} remaining)`}
@@ -2804,12 +2823,12 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
               : undefined;
 
           return (
-            <div className="mb-4" key={reactKey}>
+            <div className={isToolMessage ? 'my-1' : 'my-5'} key={reactKey}>
                 {message.role === 'user' ? (
                   // User message - boxed on the right
                   <div className="flex justify-end">
-                    <div className="max-w-[80%] bg-gray-100 rounded-lg px-4 py-3">
-                      <div className="text-sm text-gray-900 break-words">
+                    <div className="max-w-[85%] rounded-2xl rounded-br-md bg-gray-100 px-3.5 py-2.5">
+                      <div className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-gray-900">
                         {(() => {
                           const cleanedMessage = cleanUserMessage(messageText);
                           
@@ -2888,7 +2907,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
 
                                         return (
                                           <div key={idx} className="relative group">
-                                            <div className="w-40 h-40 bg-gray-200 rounded-lg overflow-hidden border border-gray-300 ">
+                                            <div className="h-32 w-32 overflow-hidden rounded-xl border border-gray-200 bg-gray-100">
                                               {allCandidatesFailed ? (
                                                 // Show an icon when loading fails
                                                 <div className="w-full h-full flex items-center justify-center">
@@ -2907,7 +2926,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
                                                 />
                                               )}
                                             </div>
-                                            <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 rounded-lg transition-opacity flex items-center justify-center">
+                                            <div className="absolute inset-0 rounded-xl bg-black bg-opacity-0 transition-opacity group-hover:bg-opacity-30 flex items-center justify-center">
                                               <span className="text-white text-sm font-medium opacity-0 group-hover:opacity-100 transition-opacity bg-black bg-opacity-60 px-2 py-1 rounded">
                                                 #{idx + 1}
                                               </span>
@@ -2929,12 +2948,12 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
                                         const filename = path.split('/').pop() || 'image';
                                         return (
                                           <div key={idx} className="relative group">
-                                            <div className="w-40 h-40 bg-gray-200 rounded-lg overflow-hidden border border-gray-300 flex items-center justify-center">
+                                            <div className="flex h-32 w-32 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-100">
                                               <svg className="w-16 h-16 text-gray-400 " fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                               </svg>
                                             </div>
-                                            <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 rounded-lg transition-opacity flex items-center justify-center">
+                                            <div className="absolute inset-0 rounded-xl bg-black bg-opacity-0 transition-opacity group-hover:bg-opacity-30 flex items-center justify-center">
                                               <span className="text-white text-sm font-medium opacity-0 group-hover:opacity-100 transition-opacity bg-black bg-opacity-60 px-2 py-1 rounded">
                                                 #{idx + 1}
                                               </span>
@@ -2977,7 +2996,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
                       />
                     ) : (
                       // Regular agent message - plain text
-                      <div className="text-sm text-gray-900 leading-relaxed">
+                      <div className="text-[14px] leading-relaxed text-gray-800">
                         {renderContentWithThinking(shortenPath(messageText))}
                       </div>
                     )}
@@ -2995,10 +3014,10 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         }).map((log, index) => (
           <div
             key={log.id ?? `log-${index}`}
-            className="mb-4 w-full cursor-pointer"
+            className="my-3 w-full cursor-pointer"
             onClick={() => openDetailModal(log)}
           >
-            <div className="text-sm text-gray-900 leading-relaxed">
+            <div className="text-[13px] leading-relaxed text-gray-600">
               {renderLogEntry(log)}
             </div>
           </div>
@@ -3006,10 +3025,13 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         
         {/* Loading indicator for waiting response */}
         {isWaitingForResponse && (
-          <div className="mb-4 w-full">
-            <div className="text-xl text-gray-900 leading-relaxed font-bold">
-              <span className="animate-pulse">...</span>
-            </div>
+          <div className="my-5 flex items-center gap-2.5" role="status" aria-live="polite">
+            <span className="flex items-center gap-1">
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500 [animation-delay:-0.3s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500 [animation-delay:-0.15s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500" />
+            </span>
+            <span className="text-shimmer text-sm font-medium">Thinking</span>
           </div>
         )}
         

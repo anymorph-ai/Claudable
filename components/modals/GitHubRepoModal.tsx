@@ -278,7 +278,7 @@ export default function GitHubRepoModal({
                     className={`w-full px-3 py-2 pr-10 border rounded-md bg-white text-gray-900 focus:ring-2 focus:border-transparent ${
                       nameError 
                         ? 'border-red-500 focus:ring-red-500' 
-                        : 'border-gray-300 focus:ring-blue-500'
+                        : 'border-gray-300 focus:ring-brand-500/40'
                     }`}
                     placeholder="my-awesome-project"
                     required
@@ -312,7 +312,7 @@ export default function GitHubRepoModal({
                   </p>
                 )}
                 {isCheckingAvailability && (
-                  <p className="mt-1 text-xs text-blue-600 ">
+                  <p className="mt-1 text-xs text-gray-500">
                     Checking availability...
                   </p>
                 )}
@@ -327,7 +327,7 @@ export default function GitHubRepoModal({
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-brand-500/40 focus:border-transparent"
                   placeholder="A short description of your repository"
                   disabled={isLoading}
                 />

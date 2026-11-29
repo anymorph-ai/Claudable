@@ -404,7 +404,7 @@ export default function ServiceConnectionModal({
                   <div key="actions" className="flex gap-2">
                     <button
                       onClick={() => setShowTokenInput(true)}
-                      className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors"
+                      className="flex-1 px-4 py-2 bg-gray-900 hover:bg-gray-700 text-white rounded-lg text-sm font-medium transition-colors"
                     >
                       Update Token
                     </button>
@@ -427,7 +427,7 @@ export default function ServiceConnectionModal({
                         value={token}
                         onChange={(e) => setToken(e.target.value)}
                         placeholder={`Paste your new ${providerInfo.tokenName} here...`}
-                        className="w-full px-4 py-3 border border-gray-300 bg-white text-gray-900 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm transition-colors"
+                        className="w-full px-4 py-3 border border-gray-300 bg-white text-gray-900 rounded-lg focus:ring-2 focus:ring-brand-500/40 focus:border-brand-400 text-sm transition-colors"
                         disabled={isLoading}
                         autoFocus
                       />
@@ -450,7 +450,7 @@ export default function ServiceConnectionModal({
                       <button
                         onClick={handleSaveToken}
                         disabled={isLoading || !token.trim()}
-                        className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="flex-1 px-4 py-2 bg-gray-900 hover:bg-gray-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {isLoading ? 'Updating...' : 'Update Token'}
                       </button>
@@ -472,7 +472,7 @@ export default function ServiceConnectionModal({
                     href={providerInfo.tokenUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-500 font-medium"
+                    className="inline-flex items-center gap-1 text-xs text-brand-700 hover:text-brand-600 font-medium"
                   >
                     Open {providerInfo.title} Token Settings
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -508,7 +508,7 @@ export default function ServiceConnectionModal({
                       value={token}
                       onChange={(e) => setToken(e.target.value)}
                       placeholder={`Paste your ${providerInfo.tokenName} here...`}
-                      className="w-full px-4 py-3 border border-gray-300 bg-white text-gray-900 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm transition-colors"
+                      className="w-full px-4 py-3 border border-gray-300 bg-white text-gray-900 rounded-lg focus:ring-2 focus:ring-brand-500/40 focus:border-brand-400 text-sm transition-colors"
                       disabled={isLoading}
                     />
                     <p className="text-xs text-gray-500 mt-2">
@@ -519,7 +519,7 @@ export default function ServiceConnectionModal({
                   <button
                     onClick={handleSaveToken}
                     disabled={isLoading || !token.trim()}
-                    className="w-full px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-all duration-200 shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-3 bg-gray-900 hover:bg-gray-700 text-white rounded-lg font-medium transition-all duration-200 shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isLoading ? 'Saving Token...' : 'Save Token'}
                   </button>

@@ -9,16 +9,37 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // Claudable coral, anchored on the logo color #DE7356 (brand-500)
         brand: {
-          50: '#f2f7ff', 100: '#e6efff', 200: '#cce0ff', 300: '#99c2ff', 400: '#66a3ff', 500: '#3385ff', 600: '#1a73e8', 700: '#1557b0', 800: '#0f3b78', 900: '#0a2550',
+          50: '#fdf5f2',
+          100: '#fbe9e2',
+          200: '#f6d0c2',
+          300: '#efb09a',
+          400: '#e78f72',
+          500: '#de7356',
+          600: '#c95940',
+          700: '#a84530',
+          800: '#87382a',
+          900: '#6e3025',
         },
-        'bolt-bg-primary': '#0c0a14',
-        'bolt-bg-secondary': '#15111e',
-        'bolt-bg-tertiary': '#1e1a2a',
-        'bolt-border-color': 'rgba(139, 92, 246, 0.2)',
-        'bolt-text-primary': '#e5e2ff',
-        'bolt-text-secondary': '#a8a4ce',
-        'bolt-text-tertiary': '#6b6685',
+        // Warm neutral grays that sit naturally next to the coral brand color
+        gray: {
+          50: '#fafaf9',
+          100: '#f4f4f2',
+          200: '#e8e7e4',
+          300: '#d6d4d0',
+          400: '#a5a29d',
+          500: '#78756f',
+          600: '#5a5752',
+          700: '#45423e',
+          800: '#2a2825',
+          900: '#1c1b19',
+          950: '#0f0e0d',
+        },
+      },
+      boxShadow: {
+        composer: '0 1px 2px rgba(28, 27, 25, 0.04), 0 12px 32px -12px rgba(28, 27, 25, 0.14)',
+        popover: '0 1px 2px rgba(28, 27, 25, 0.06), 0 12px 28px -8px rgba(28, 27, 25, 0.18)',
       },
     },
   },

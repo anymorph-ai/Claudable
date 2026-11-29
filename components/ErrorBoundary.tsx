@@ -75,12 +75,12 @@ export function ChatErrorBoundary({ children }: { children: ReactNode }) {
   return (
     <ErrorBoundary
       fallback={
-        <div className="flex flex-col items-center justify-center h-full p-8 bg-blue-50 dark:bg-blue-900/10 rounded-lg">
+        <div className="flex flex-col items-center justify-center h-full p-8 bg-gray-50 rounded-lg">
           <div className="text-4xl mb-4">🔄</div>
-          <h2 className="text-xl font-semibold text-blue-800 dark:text-blue-200 mb-2">
+          <h2 className="text-lg font-semibold text-gray-900 mb-2">
             The connection is temporarily unstable
           </h2>
-          <p className="text-sm text-blue-600 dark:text-blue-300 mb-6 text-center max-w-md">
+          <p className="text-sm text-gray-600 mb-6 text-center max-w-md">
             We are experiencing a temporary issue with the chat connection. It will retry automatically in a few seconds, or you can click the button below to refresh now.
           </p>
           <div className="flex gap-3">
@@ -89,7 +89,7 @@ export function ChatErrorBoundary({ children }: { children: ReactNode }) {
                 // Attempt to reset state instead of relying on auto-refresh
                 window.location.reload();
               }}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium transition-colors"
+              className="px-4 py-2 bg-gray-900 hover:bg-gray-700 text-white rounded-lg text-sm font-medium transition-colors"
             >
               Refresh
             </button>
@@ -98,12 +98,12 @@ export function ChatErrorBoundary({ children }: { children: ReactNode }) {
                 // Navigate back to the previous page
                 window.history.back();
               }}
-              className="px-4 py-2 bg-gray-300 hover:bg-gray-400 text-gray-700 rounded-md text-sm font-medium transition-colors"
+              className="px-4 py-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 rounded-lg text-sm font-medium transition-colors"
             >
               Go Back
             </button>
           </div>
-          <p className="text-xs text-blue-500 dark:text-blue-400 mt-4 text-center">
+          <p className="text-xs text-gray-500 mt-4 text-center">
             If the issue continues, refresh the page or try again later.
           </p>
         </div>

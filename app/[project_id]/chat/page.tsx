@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useState, useRef, useCallback, useMemo, useDeferredValue, type ChangeEvent, type KeyboardEvent, type UIEvent } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo, useDeferredValue, type ChangeEvent, type CSSProperties, type KeyboardEvent, type UIEvent } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { MotionDiv, MotionH3, MotionP, MotionButton } from '@/lib/motion';
+import { MotionDiv } from '@/lib/motion';
 import { useRouter, useSearchParams, useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { FaCode, FaDesktop, FaMobileAlt, FaPlay, FaStop, FaSync, FaCog, FaRocket, FaFolder, FaFolderOpen, FaFile, FaFileCode, FaCss3Alt, FaHtml5, FaJs, FaReact, FaPython, FaDocker, FaGitAlt, FaMarkdown, FaDatabase, FaPhp, FaJava, FaRust, FaVuejs, FaLock, FaHome, FaChevronUp, FaChevronRight, FaChevronDown, FaArrowLeft, FaArrowRight, FaRedo } from 'react-icons/fa';
-import { Tablet, History, Terminal, Download, ExternalLink, MousePointer, FilePlus, FolderPlus, Trash2, Search, Wrench, CheckCircle2, AlertCircle, FileDiff, X } from 'lucide-react';
-import { SiTypescript, SiGo, SiRuby, SiSvelte, SiJson, SiYaml, SiCplusplus } from 'react-icons/si';
+import Image from 'next/image';
+import { FaCog, FaFolder, FaFolderOpen, FaFile, FaFileCode, FaCss3Alt, FaHtml5, FaJs, FaReact, FaPython, FaDocker, FaMarkdown, FaDatabase, FaPhp, FaJava, FaRust, FaVuejs, FaLock, FaChevronRight, FaChevronDown } from 'react-icons/fa';
+import { Tablet, History, Terminal, Download, ExternalLink, FilePlus, FolderPlus, Trash2, Search, Wrench, CheckCircle2, AlertCircle, FileDiff, X, Eye, Code2, Loader2, RotateCw, Monitor, Smartphone, MousePointerClick, Square, Settings, Rocket, Play, WifiOff } from 'lucide-react';
+import { SiTypescript, SiGo, SiRuby, SiSvelte, SiYaml, SiCplusplus } from 'react-icons/si';
 import { VscJson } from 'react-icons/vsc';
 import ChatLog from '@/components/chat/ChatLog';
 import ChatInput, { type SelectedPreviewElement } from '@/components/chat/ChatInput';
@@ -15,7 +16,6 @@ import { useUserRequests } from '@/hooks/useUserRequests';
 import { useGlobalSettings } from '@/contexts/GlobalSettingsContext';
 import { getDefaultModelForCli, getModelDisplayName } from '@/lib/constants/cliModels';
 import {
-  ACTIVE_CLI_BRAND_COLORS,
   ACTIVE_CLI_IDS,
   ACTIVE_CLI_MODEL_OPTIONS,
   ACTIVE_CLI_NAME_MAP,
@@ -34,7 +34,29 @@ const ProjectSettings = dynamic(
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
-const assistantBrandColors = ACTIVE_CLI_BRAND_COLORS;
+// Claudable symbol rendered in the brand coral through a CSS mask
+const BRAND_SYMBOL_STYLE: CSSProperties = {
+  backgroundColor: '#DE7356',
+  mask: 'url(/Symbol_white.png) no-repeat center/contain',
+  WebkitMask: 'url(/Symbol_white.png) no-repeat center/contain',
+};
+
+// Keep user-typed preview routes on the preview server's origin
+const resolvePreviewRoute = (previewBase: string, route: string): string => {
+  try {
+    const url = new URL(previewBase.split('?')[0]);
+    const target = new URL(route.startsWith('/') ? route : '/' + route, url.origin);
+    url.pathname = target.pathname;
+    url.search = target.search;
+    url.hash = target.hash;
+    return url.href;
+  } catch {
+    return previewBase;
+  }
+};
+
+const PREVIEW_GLOW =
+  'radial-gradient(60% 50% at 50% 100%, rgba(222, 115, 86, 0.16) 0%, rgba(222, 115, 86, 0.06) 45%, rgba(222, 115, 86, 0) 75%)';
 
 const CLI_LABELS = ACTIVE_CLI_NAME_MAP;
 
@@ -43,19 +65,6 @@ const CLI_ORDER = ACTIVE_CLI_IDS;
 const sanitizeCli = (cli?: string | null) => sanitizeActiveCli(cli, DEFAULT_ACTIVE_CLI);
 
 const sanitizeModel = (cli: string, model?: string | null) => normalizeModelForCli(cli, model, DEFAULT_ACTIVE_CLI);
-
-// Function to convert hex to CSS filter for tinting white images
-// Since the original image is white (#FFFFFF), we can apply filters more accurately
-const hexToFilter = (hex: string): string => {
-  // For white source images, we need to invert and adjust
-  const filters: { [key: string]: string } = {
-    '#DE7356': 'brightness(0) saturate(100%) invert(52%) sepia(73%) saturate(562%) hue-rotate(336deg) brightness(95%) contrast(91%)',
-    '#000000': 'brightness(0) saturate(100%)',
-    '#11A97D': 'brightness(0) saturate(100%) invert(57%) sepia(30%) saturate(747%) hue-rotate(109deg) brightness(90%) contrast(92%)',
-    '#1677FF': 'brightness(0) saturate(100%) invert(40%) sepia(86%) saturate(1806%) hue-rotate(201deg) brightness(98%) contrast(98%)',
-  };
-  return filters[hex] || filters['#DE7356'];
-};
 
 type Entry = { path: string; type: 'file'|'dir'; size?: number };
 type ProjectStatus = 'initializing' | 'active' | 'failed';
@@ -126,7 +135,7 @@ function TreeView({ entries, selectedFile, expandedFolders, folderContents, onTo
             <div
               className={`group flex items-center h-[22px] px-2 cursor-pointer ${
                 selectedFile === fullPath 
-                  ? 'bg-blue-100 ' 
+                  ? 'bg-brand-50 ' 
                   : 'hover:bg-gray-100 '
               }`}
               style={{ paddingLeft: `${8 + indent}px` }}
@@ -164,8 +173,8 @@ function TreeView({ entries, selectedFile, expandedFolders, folderContents, onTo
               
               {/* File/Folder name */}
               <span className={`truncate text-[13px] leading-[22px] ${
-                selectedFile === fullPath ? 'text-blue-700 ' : 'text-gray-700 '
-              }`} style={{ fontFamily: "'Segoe UI', Tahoma, sans-serif" }}>
+                selectedFile === fullPath ? 'text-brand-800 ' : 'text-gray-700 '
+              }`}>
                 {entry.path.split('/').pop() || entry.path}
               </span>
 
@@ -345,8 +354,6 @@ export default function ChatPage() {
   const lineNumberRef = useRef<HTMLDivElement>(null);
   const editedContentRef = useRef<string>('');
   const [isFileUpdating, setIsFileUpdating] = useState(false);
-  const activeBrandColor =
-    assistantBrandColors[preferredCli] || assistantBrandColors[DEFAULT_ACTIVE_CLI];
   const modelOptions = useMemo(() => buildModelOptions(cliStatuses), [cliStatuses]);
   const cliOptions = useMemo(
     () => CLI_ORDER.map(cli => ({
@@ -889,11 +896,8 @@ const persistProjectPreferences = useCallback(
   // Navigate to specific route in iframe
   const navigateToRoute = (route: string) => {
     if (previewUrl && iframeRef.current) {
-      const baseUrl = previewUrl.split('?')[0]; // Remove any query params
-      // Ensure route starts with /
       const normalizedRoute = route.startsWith('/') ? route : `/${route}`;
-      const newUrl = `${baseUrl}${normalizedRoute}`;
-      iframeRef.current.src = newUrl;
+      iframeRef.current.src = resolvePreviewRoute(previewUrl, normalizedRoute);
       setCurrentRoute(normalizedRoute);
     }
   };
@@ -2892,38 +2896,391 @@ const persistProjectPreferences = useCallback(
         
       `}</style>
 
-      <div className="h-screen bg-white flex relative overflow-hidden">
-        <div className="h-full w-full flex">
-          {/* Left: Chat window */}
-          <div
-            style={{ width: '30%' }}
-            className="h-full border-r border-gray-200 flex flex-col"
-          >
-            {/* Chat header */}
-            <div className="bg-white border-b border-gray-200 p-4 h-[73px] flex items-center">
-              <div className="flex items-center gap-3">
-                <button 
-                  onClick={() => router.push('/')}
-                  className="flex items-center justify-center w-8 h-8 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
-                  title="Back to home"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M19 12H5M12 19L5 12L12 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                </button>
-                <div>
-                  <h1 className="text-lg font-semibold text-gray-900 ">{projectName || 'Loading...'}</h1>
-                  {projectDescription && (
-                    <p className="text-sm text-gray-500 ">
-                      {projectDescription}
-                    </p>
-                  )}
-                </div>
-              </div>
+      <div className="flex h-screen flex-col overflow-hidden bg-gray-50">
+        {/* Top bar */}
+        <header className="flex h-14 shrink-0 items-center">
+          <div style={{ width: '30%' }} className="flex min-w-0 shrink-0 items-center gap-2 pl-3 pr-4">
+            <button
+              type="button"
+              onClick={() => router.push('/')}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-gray-200/60"
+              title="Back to home"
+              aria-label="Back to home"
+            >
+              <Image src="/Claudable_Icon.png" alt="" width={22} height={22} className="h-[22px] w-[22px] rounded-md" />
+            </button>
+            <h1
+              className="min-w-0 truncate text-sm font-semibold text-gray-900"
+              title={projectDescription || projectName}
+            >
+              {projectName || 'Loading...'}
+            </h1>
+          </div>
+
+          <div className="flex min-w-0 flex-1 items-center gap-2 pr-3">
+            {/* Preview / Code switch */}
+            <div className="flex shrink-0 items-center rounded-lg bg-gray-200/60 p-0.5">
+              <button
+                type="button"
+                className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                  showPreview ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
+                }`}
+                onClick={() => setShowPreview(true)}
+                aria-pressed={showPreview}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                Preview
+              </button>
+              <button
+                type="button"
+                className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                  !showPreview ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
+                }`}
+                onClick={() => setShowPreview(false)}
+                aria-pressed={!showPreview}
+              >
+                <Code2 className="h-3.5 w-3.5" />
+                Code
+              </button>
             </div>
-            
+
+            {/* Code View Quick TypeScript Check */}
+            {!showPreview && (
+              <button
+                type="button"
+                onClick={handleRunTypeCheck}
+                disabled={isCheckingTypes}
+                className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                  typeCheckResult && !typeCheckResult.ok
+                    ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                    : typeCheckResult && typeCheckResult.ok
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                } disabled:opacity-60`}
+                title="Run TypeScript type check (tsc --noEmit)"
+              >
+                {isCheckingTypes ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : typeCheckResult && !typeCheckResult.ok ? (
+                  <AlertCircle size={14} />
+                ) : (
+                  <CheckCircle2 size={14} />
+                )}
+                <span>
+                  {isCheckingTypes
+                    ? 'Checking…'
+                    : typeCheckResult
+                      ? typeCheckResult.ok
+                        ? 'Type Check OK'
+                        : `${typeCheckResult.errorCount} Type Error${typeCheckResult.errorCount > 1 ? 's' : ''}`
+                      : 'Type Check'}
+                </span>
+              </button>
+            )}
+
+            {/* Preview controls */}
+            {showPreview && previewUrl && (
+              <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+                {/* Route Navigation */}
+                <div className="flex h-8 min-w-0 max-w-md flex-1 items-center rounded-lg border border-gray-200 bg-white px-1 shadow-sm">
+                  <button
+                    type="button"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+                    onClick={refreshPreview}
+                    title="Refresh preview"
+                  >
+                    <RotateCw size={13} />
+                  </button>
+                  <span className="pl-1.5 text-sm text-gray-400">/</span>
+                  <input
+                    type="text"
+                    value={currentRoute.startsWith('/') ? currentRoute.slice(1) : currentRoute}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setCurrentRoute(value ? `/${value}` : '/');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        navigateToRoute(currentRoute);
+                      }
+                    }}
+                    className="min-w-0 flex-1 bg-transparent px-1 text-sm text-gray-700 outline-none placeholder:text-gray-400"
+                    placeholder="route"
+                    aria-label="Preview route"
+                  />
+                  {/* Open Preview in New Tab */}
+                  <a
+                    href={resolvePreviewRoute(previewUrl, currentRoute)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+                    title="Open preview in new tab"
+                  >
+                    <ExternalLink size={13} />
+                  </a>
+                </div>
+
+                {/* Device Mode Toggle */}
+                <div className="flex shrink-0 items-center rounded-lg bg-gray-200/60 p-0.5">
+                  <button
+                    type="button"
+                    aria-label="Desktop preview"
+                    className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                      deviceMode === 'desktop' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
+                    }`}
+                    onClick={() => setDeviceMode('desktop')}
+                    title="Desktop"
+                  >
+                    <Monitor size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Tablet preview"
+                    className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                      deviceMode === 'tablet' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
+                    }`}
+                    onClick={() => setDeviceMode('tablet')}
+                    title="Tablet"
+                  >
+                    <Tablet size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Mobile preview"
+                    className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                      deviceMode === 'mobile' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
+                    }`}
+                    onClick={() => setDeviceMode('mobile')}
+                    title="Mobile"
+                  >
+                    <Smartphone size={14} />
+                  </button>
+                </div>
+
+                {/* Visual Element Picker (Select to Edit) */}
+                <button
+                  type="button"
+                  onClick={toggleInspectorMode}
+                  aria-pressed={isInspectorActive}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                    isInspectorActive
+                      ? 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200'
+                      : 'text-gray-500 hover:bg-gray-200/60 hover:text-gray-900'
+                  }`}
+                  title="Select element in preview to edit with AI"
+                >
+                  <MousePointerClick size={15} />
+                </button>
+
+                {/* Preview Logs Drawer Toggle */}
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewLogs(prev => !prev)}
+                  aria-pressed={showPreviewLogs}
+                  className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                    showPreviewLogs
+                      ? 'bg-gray-200 text-gray-900'
+                      : 'text-gray-500 hover:bg-gray-200/60 hover:text-gray-900'
+                  }`}
+                  title="Toggle preview server logs"
+                >
+                  <Terminal size={15} />
+                  {previewError && (
+                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-gray-50" />
+                  )}
+                </button>
+
+                {/* Stop preview server */}
+                <button
+                  type="button"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600"
+                  onClick={stop}
+                  title="Stop preview server"
+                >
+                  <Square size={13} className="fill-current" />
+                </button>
+              </div>
+            )}
+
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              {/* Version History / Checkpoints Button */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowHistoryPanel(prev => !prev)}
+                  aria-expanded={showHistoryPanel}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                    showHistoryPanel
+                      ? 'bg-gray-200 text-gray-900'
+                      : 'text-gray-500 hover:bg-gray-200/60 hover:text-gray-900'
+                  }`}
+                  title="Version History & Checkpoints"
+                >
+                  <History size={16} />
+                </button>
+
+                {showHistoryPanel && (
+                  <div className={`absolute right-0 top-full z-50 mt-2 ${expandedDiffSha ? 'w-[440px]' : 'w-80'} flex max-h-[460px] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-popover transition-[width] duration-150`}>
+                    <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-gray-900">Version History</h3>
+                        <p className="text-[11px] text-gray-500">Auto-saved git checkpoints</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCreateCheckpoint}
+                        className="rounded-lg bg-gray-900 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-gray-700"
+                      >
+                        Save
+                      </button>
+                    </div>
+                    <div className="flex-1 divide-y divide-gray-100 overflow-y-auto">
+                      {isLoadingHistory ? (
+                        <div className="p-4 text-center text-xs text-gray-500">Loading history…</div>
+                      ) : checkpoints.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-gray-500">
+                          No checkpoints yet. Changes are saved automatically after each AI turn.
+                        </div>
+                      ) : (
+                        checkpoints.map((cp) => {
+                          const isCurrent = cp.sha === historyHeadSha;
+                          const isDiffOpen = expandedDiffSha === cp.sha;
+                          const diffEntry = checkpointDiffs[cp.sha];
+                          return (
+                            <div key={cp.sha} className="px-4 py-2.5 hover:bg-gray-50">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono text-[11px] text-gray-500">{cp.shortSha}</span>
+                                    {isCurrent && (
+                                      <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700">
+                                        Current
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="mt-0.5 truncate text-xs font-medium text-gray-900" title={cp.message}>
+                                    {cp.message}
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] text-gray-500">
+                                    {new Date(cp.committedAt).toLocaleString()}
+                                    {cp.filesChanged.length > 0 ? ` • ${cp.filesChanged.length} file${cp.filesChanged.length > 1 ? 's' : ''}` : ''}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleToggleCheckpointDiff(cp.sha)}
+                                    className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition-colors ${
+                                      isDiffOpen
+                                        ? 'border-gray-900 bg-gray-900 text-white'
+                                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100'
+                                    }`}
+                                    title="View git diff for this checkpoint"
+                                  >
+                                    <FileDiff size={11} />
+                                    Diff
+                                  </button>
+                                  {!isCurrent && (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(restoringSha)}
+                                      onClick={() => handleRestoreCheckpoint(cp.sha, cp.shortSha)}
+                                      className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                                    >
+                                      {restoringSha === cp.sha ? '…' : 'Restore'}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              {isDiffOpen && (
+                                <div className="mt-2 overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+                                  {diffEntry?.loading ? (
+                                    <div className="p-2 text-[11px] text-gray-500">Loading diff…</div>
+                                  ) : diffEntry?.error ? (
+                                    <div className="p-2 text-[11px] text-red-600">{diffEntry.error}</div>
+                                  ) : !diffEntry?.diff ? (
+                                    <div className="p-2 text-[11px] text-gray-500">No text diff for this commit.</div>
+                                  ) : (
+                                    <div className="max-h-48 overflow-auto p-2 font-mono text-[11px] leading-relaxed">
+                                      {diffEntry.diff.split('\n').map((line, lineIdx) => {
+                                        const lineClass =
+                                          line.startsWith('+') && !line.startsWith('+++')
+                                            ? 'bg-green-50 text-green-800'
+                                            : line.startsWith('-') && !line.startsWith('---')
+                                              ? 'bg-red-50 text-red-800'
+                                              : line.startsWith('@@')
+                                                ? 'text-blue-600 font-medium'
+                                                : 'text-gray-700';
+                                        return (
+                                          <div key={lineIdx} className={`whitespace-pre ${lineClass}`}>
+                                            {line || ' '}
+                                          </div>
+                                        );
+                                      })}
+                                      {diffEntry.truncated && (
+                                        <div className="mt-1 text-[10px] italic text-gray-500">
+                                          Diff output truncated for performance.
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Export Project ZIP Button */}
+              <a
+                href={`${API_BASE}/api/projects/${projectId}/export`}
+                download
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-200/60 hover:text-gray-900"
+                title="Download project as ZIP"
+              >
+                <Download size={16} />
+              </a>
+
+              {/* Settings Button */}
+              <button
+                type="button"
+                onClick={() => setShowGlobalSettings(true)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-200/60 hover:text-gray-900"
+                title="Settings"
+              >
+                <Settings size={16} />
+              </button>
+
+              {/* Publish/Update */}
+              {showPreview && previewUrl && (
+                <button
+                  type="button"
+                  className="ml-1 flex h-8 items-center gap-1.5 rounded-lg bg-gray-900 px-3 text-sm font-medium text-white transition-colors hover:bg-gray-700"
+                  onClick={() => setShowPublishPanel(true)}
+                >
+                  <Rocket size={14} />
+                  Publish
+                  {deploymentStatus === 'deploying' && (
+                    <span className="ml-0.5 inline-block h-2 w-2 animate-pulse rounded-full bg-amber-400" />
+                  )}
+                  {deploymentStatus === 'ready' && (
+                    <span className="ml-0.5 inline-block h-2 w-2 rounded-full bg-emerald-400" />
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <div className="flex min-h-0 flex-1">
+          {/* Left: Chat window */}
+          <div style={{ width: '30%' }} className="flex h-full min-w-0 shrink-0 flex-col">
             {/* Chat log area */}
-            <div className="flex-1 min-h-0">
+            <div className="min-h-0 flex-1">
               <ChatErrorBoundary>
                 <ChatLog
                   projectId={projectId}
@@ -2971,9 +3328,9 @@ const persistProjectPreferences = useCallback(
               />
               </ChatErrorBoundary>
             </div>
-            
+
             {/* Simple input area */}
-            <div className="p-4 rounded-bl-2xl">
+            <div className="px-3 pb-3 pt-1">
               <ChatInput
                 onSendMessage={(message, images) => {
                   // Pass images to runAct
@@ -3003,538 +3360,9 @@ const persistProjectPreferences = useCallback(
           </div>
 
           {/* Right: Preview/Code area */}
-          <div className="h-full flex flex-col bg-black" style={{ width: '70%' }}>
-            {/* Content area */}
-            <div className="flex-1 min-h-0 flex flex-col">
-              {/* Controls Bar */}
-              <div className="bg-white border-b border-gray-200 px-4 h-[73px] flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  {/* Toggle switch */}
-                  <div className="flex items-center bg-gray-100 rounded-lg p-1">
-                    <button
-                      className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                        showPreview 
-                          ? 'bg-white text-gray-900 ' 
-                          : 'text-gray-600 hover:text-gray-900 '
-                      }`}
-                      onClick={() => setShowPreview(true)}
-                    >
-                      <span className="w-4 h-4 flex items-center justify-center"><FaDesktop size={16} /></span>
-                    </button>
-                    <button
-                      className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                        !showPreview 
-                          ? 'bg-white text-gray-900 ' 
-                          : 'text-gray-600 hover:text-gray-900 '
-                      }`}
-                      onClick={() => setShowPreview(false)}
-                    >
-                      <span className="w-4 h-4 flex items-center justify-center"><FaCode size={16} /></span>
-                    </button>
-                  </div>
-                  
-                  {/* Code View Quick TypeScript Check */}
-                  {!showPreview && (
-                    <button
-                      type="button"
-                      onClick={handleRunTypeCheck}
-                      disabled={isCheckingTypes}
-                      className={`h-9 px-3 flex items-center gap-1.5 rounded-lg text-xs font-medium transition-colors ${
-                        typeCheckResult && !typeCheckResult.ok
-                          ? 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100'
-                          : typeCheckResult && typeCheckResult.ok
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-gray-100 text-gray-700 hover:text-gray-900 hover:bg-gray-200'
-                      } disabled:opacity-60`}
-                      title="Run TypeScript type check (tsc --noEmit)"
-                    >
-                      {typeCheckResult && !typeCheckResult.ok ? (
-                        <AlertCircle size={14} />
-                      ) : (
-                        <CheckCircle2 size={14} />
-                      )}
-                      <span>
-                        {isCheckingTypes
-                          ? 'Checking…'
-                          : typeCheckResult
-                            ? typeCheckResult.ok
-                              ? 'Type Check OK'
-                              : `${typeCheckResult.errorCount} Type Error${typeCheckResult.errorCount > 1 ? 's' : ''}`
-                            : 'Type Check'}
-                      </span>
-                    </button>
-                  )}
-
-                  {/* Center Controls */}
-                  {showPreview && previewUrl && (
-                    <div className="flex items-center gap-3">
-                      {/* Route Navigation */}
-                      <div className="h-9 flex items-center bg-gray-100 rounded-lg px-3 border border-gray-200 ">
-                        <span className="text-gray-400 mr-2">
-                          <FaHome size={12} />
-                        </span>
-                        <span className="text-sm text-gray-500 mr-1">/</span>
-                        <input
-                          type="text"
-                          value={currentRoute.startsWith('/') ? currentRoute.slice(1) : currentRoute}
-                          onChange={(e) => {
-                            const value = e.target.value;
-                            setCurrentRoute(value ? `/${value}` : '/');
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              navigateToRoute(currentRoute);
-                            }
-                          }}
-                          className="bg-transparent text-sm text-gray-700 outline-none w-40"
-                          placeholder="route"
-                        />
-                        <button
-                          onClick={() => navigateToRoute(currentRoute)}
-                          className="ml-2 text-gray-500 hover:text-gray-700 "
-                        >
-                          <FaArrowRight size={12} />
-                        </button>
-                      </div>
-                      
-                      {/* Action Buttons Group */}
-                      <div className="flex items-center gap-1.5">
-                        <button 
-                          className="h-9 w-9 flex items-center justify-center bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"
-                          onClick={refreshPreview}
-                          title="Refresh preview"
-                        >
-                          <FaRedo size={14} />
-                        </button>
-
-                        {/* Open Preview in New Tab */}
-                        <a
-                          href={`${previewUrl.split('?')[0]}${currentRoute.startsWith('/') ? currentRoute : `/${currentRoute}`}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="h-9 w-9 flex items-center justify-center bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"
-                          title="Open preview in new tab"
-                        >
-                          <ExternalLink size={14} />
-                        </a>
-
-                        {/* Visual Element Picker (Select to Edit) */}
-                        <button
-                          type="button"
-                          onClick={toggleInspectorMode}
-                          className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${
-                            isInspectorActive
-                              ? 'bg-blue-50 text-blue-600 border border-blue-200'
-                              : 'bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200'
-                          }`}
-                          title="Select element in preview to edit with AI"
-                        >
-                          <MousePointer size={14} />
-                        </button>
-
-                        {/* Preview Logs Drawer Toggle */}
-                        <button
-                          type="button"
-                          onClick={() => setShowPreviewLogs(prev => !prev)}
-                          className={`relative h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${
-                            showPreviewLogs
-                              ? 'bg-gray-900 text-white'
-                              : 'bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200'
-                          }`}
-                          title="Toggle preview server logs"
-                        >
-                          <Terminal size={14} />
-                          {previewError && (
-                            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" />
-                          )}
-                        </button>
-                        
-                        {/* Device Mode Toggle */}
-                        <div className="h-9 flex items-center gap-1 bg-gray-100 rounded-lg px-1 border border-gray-200 ">
-                          <button
-                            aria-label="Desktop preview"
-                            className={`h-7 w-7 flex items-center justify-center rounded transition-colors ${
-                              deviceMode === 'desktop' 
-                                ? 'text-blue-600 bg-blue-50 ' 
-                                : 'text-gray-400 hover:text-gray-600 '
-                            }`}
-                            onClick={() => setDeviceMode('desktop')}
-                            title="Desktop"
-                          >
-                            <FaDesktop size={14} />
-                          </button>
-                          <button
-                            aria-label="Tablet preview"
-                            className={`h-7 w-7 flex items-center justify-center rounded transition-colors ${
-                              deviceMode === 'tablet'
-                                ? 'text-blue-600 bg-blue-50 '
-                                : 'text-gray-400 hover:text-gray-600 '
-                            }`}
-                            onClick={() => setDeviceMode('tablet')}
-                            title="Tablet"
-                          >
-                            <Tablet size={14} />
-                          </button>
-                          <button
-                            aria-label="Mobile preview"
-                            className={`h-7 w-7 flex items-center justify-center rounded transition-colors ${
-                              deviceMode === 'mobile' 
-                                ? 'text-blue-600 bg-blue-50 ' 
-                                : 'text-gray-400 hover:text-gray-600 '
-                            }`}
-                            onClick={() => setDeviceMode('mobile')}
-                            title="Mobile"
-                          >
-                            <FaMobileAlt size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                
-                <div className="flex items-center gap-2">
-                  {/* Version History / Checkpoints Button */}
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setShowHistoryPanel(prev => !prev)}
-                      className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${
-                        showHistoryPanel
-                          ? 'bg-gray-900 text-white'
-                          : 'bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200'
-                      }`}
-                      title="Version History & Checkpoints"
-                    >
-                      <History size={16} />
-                    </button>
-
-                    {showHistoryPanel && (
-                      <div className={`absolute right-0 mt-2 ${expandedDiffSha ? 'w-[440px]' : 'w-80'} max-h-[460px] flex flex-col bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden transition-[width] duration-150`}>
-                        <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between bg-gray-50">
-                          <div>
-                            <h3 className="text-sm font-semibold text-gray-900">Version History</h3>
-                            <p className="text-[11px] text-gray-500">Auto-saved git checkpoints</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleCreateCheckpoint}
-                            className="px-2.5 py-1 text-xs font-medium rounded-lg bg-gray-900 text-white hover:bg-gray-800 transition-colors"
-                          >
-                            Save
-                          </button>
-                        </div>
-                        <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
-                          {isLoadingHistory ? (
-                            <div className="p-4 text-center text-xs text-gray-500">Loading history…</div>
-                          ) : checkpoints.length === 0 ? (
-                            <div className="p-4 text-center text-xs text-gray-500">
-                              No checkpoints yet. Changes are saved automatically after each AI turn.
-                            </div>
-                          ) : (
-                            checkpoints.map((cp) => {
-                              const isCurrent = cp.sha === historyHeadSha;
-                              const isDiffOpen = expandedDiffSha === cp.sha;
-                              const diffEntry = checkpointDiffs[cp.sha];
-                              return (
-                                <div key={cp.sha} className="px-4 py-2.5 hover:bg-gray-50">
-                                  <div className="flex items-start justify-between gap-2">
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex items-center gap-1.5">
-                                        <span className="font-mono text-[11px] text-gray-500">{cp.shortSha}</span>
-                                        {isCurrent && (
-                                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">
-                                            Current
-                                          </span>
-                                        )}
-                                      </div>
-                                      <p className="text-xs text-gray-900 font-medium truncate mt-0.5" title={cp.message}>
-                                        {cp.message}
-                                      </p>
-                                      <p className="text-[11px] text-gray-500 mt-0.5">
-                                        {new Date(cp.committedAt).toLocaleString()}
-                                        {cp.filesChanged.length > 0 ? ` • ${cp.filesChanged.length} file${cp.filesChanged.length > 1 ? 's' : ''}` : ''}
-                                      </p>
-                                    </div>
-                                    <div className="shrink-0 flex items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleToggleCheckpointDiff(cp.sha)}
-                                        className={`px-2 py-1 text-xs font-medium rounded-lg border transition-colors flex items-center gap-1 ${
-                                          isDiffOpen
-                                            ? 'border-gray-900 bg-gray-900 text-white'
-                                            : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100'
-                                        }`}
-                                        title="View git diff for this checkpoint"
-                                      >
-                                        <FileDiff size={11} />
-                                        Diff
-                                      </button>
-                                      {!isCurrent && (
-                                        <button
-                                          type="button"
-                                          disabled={Boolean(restoringSha)}
-                                          onClick={() => handleRestoreCheckpoint(cp.sha, cp.shortSha)}
-                                          className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-                                        >
-                                          {restoringSha === cp.sha ? '…' : 'Restore'}
-                                        </button>
-                                      )}
-                                    </div>
-                                  </div>
-                                  {isDiffOpen && (
-                                    <div className="mt-2 rounded-lg border border-gray-200 bg-gray-50 overflow-hidden">
-                                      {diffEntry?.loading ? (
-                                        <div className="p-2 text-[11px] text-gray-500">Loading diff…</div>
-                                      ) : diffEntry?.error ? (
-                                        <div className="p-2 text-[11px] text-red-600">{diffEntry.error}</div>
-                                      ) : !diffEntry?.diff ? (
-                                        <div className="p-2 text-[11px] text-gray-500">No text diff for this commit.</div>
-                                      ) : (
-                                        <div className="max-h-48 overflow-auto p-2 font-mono text-[11px] leading-relaxed">
-                                          {diffEntry.diff.split('\n').map((line, lineIdx) => {
-                                            const lineClass =
-                                              line.startsWith('+') && !line.startsWith('+++')
-                                                ? 'bg-green-50 text-green-800'
-                                                : line.startsWith('-') && !line.startsWith('---')
-                                                  ? 'bg-red-50 text-red-800'
-                                                  : line.startsWith('@@')
-                                                    ? 'text-blue-600 font-medium'
-                                                    : 'text-gray-700';
-                                            return (
-                                              <div key={lineIdx} className={`whitespace-pre ${lineClass}`}>
-                                                {line || ' '}
-                                              </div>
-                                            );
-                                          })}
-                                          {diffEntry.truncated && (
-                                            <div className="mt-1 text-[10px] text-gray-500 italic">
-                                              Diff output truncated for performance.
-                                            </div>
-                                          )}
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Export Project ZIP Button */}
-                  <a
-                    href={`${API_BASE}/api/projects/${projectId}/export`}
-                    download
-                    className="h-9 w-9 flex items-center justify-center bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"
-                    title="Download project as ZIP"
-                  >
-                    <Download size={15} />
-                  </a>
-
-                  {/* Settings Button */}
-                  <button 
-                    onClick={() => setShowGlobalSettings(true)}
-                    className="h-9 w-9 flex items-center justify-center bg-gray-100 text-gray-600 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"
-                    title="Settings"
-                  >
-                    <FaCog size={16} />
-                  </button>
-                  
-                  {/* Stop Button */}
-                  {showPreview && previewUrl && (
-                    <button 
-                      className="h-9 px-3 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-                      onClick={stop}
-                    >
-                      <FaStop size={12} />
-                      Stop
-                    </button>
-                  )}
-                  
-                  {/* Publish/Update */}
-                  {showPreview && previewUrl && (
-                    <div className="relative">
-                    <button
-                      className="h-9 flex items-center gap-2 px-3 bg-black text-white rounded-lg text-sm font-medium transition-colors hover:bg-gray-900 border border-black/10 shadow-sm"
-                      onClick={() => setShowPublishPanel(true)}
-                    >
-                      <FaRocket size={14} />
-                      Publish
-                      {deploymentStatus === 'deploying' && (
-                        <span className="ml-2 inline-block w-2 h-2 rounded-full bg-amber-400"></span>
-                      )}
-                      {deploymentStatus === 'ready' && (
-                        <span className="ml-2 inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
-                      )}
-                    </button>
-                    {false && showPublishPanel && (
-                      <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-gray-200 z-50 p-5">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-4">Publish Project</h3>
-                        
-                        {/* Deployment Status Display */}
-                        {deploymentStatus === 'deploying' && (
-                          <div className="mb-4 p-4 bg-blue-50 rounded-lg border border-blue-200 ">
-                            <div className="flex items-center gap-2 mb-2">
-                              <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                              <p className="text-sm font-medium text-blue-700 ">Deployment in progress...</p>
-                            </div>
-                            <p className="text-xs text-blue-600 ">Building and deploying your project. This may take a few minutes.</p>
-                          </div>
-                        )}
-                        
-                        {deploymentStatus === 'ready' && publishedUrl && (
-                          <div className="mb-4 p-4 bg-green-50 rounded-lg border border-green-200 ">
-                            <p className="text-sm font-medium text-green-700 mb-2">Currently published at:</p>
-                            <a 
-                              href={publishedUrl ?? undefined} 
-                              target="_blank" 
-                              rel="noopener noreferrer" 
-                              className="text-sm text-green-600 font-mono hover:underline break-all"
-                            >
-                              {publishedUrl}
-                            </a>
-                          </div>
-                        )}
-                        
-                        {deploymentStatus === 'error' && (
-                          <div className="mb-4 p-4 bg-red-50 rounded-lg border border-red-200 ">
-                            <p className="text-sm font-medium text-red-700 mb-2">Deployment failed</p>
-                            <p className="text-xs text-red-600 ">There was an error during deployment. Please try again.</p>
-                          </div>
-                        )}
-                        
-                        <div className="space-y-4">
-                          {!githubConnected || !vercelConnected ? (
-                            <div className="p-4 bg-amber-50 rounded-lg border border-amber-200 ">
-                              <p className="text-sm font-medium text-gray-900 mb-3">To publish, connect the following services:</p>
-                              <div className="space-y-2">
-                                {!githubConnected && (
-                                  <div className="flex items-center gap-2 text-amber-700 ">
-                                    <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                                      <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                                    </svg>
-                                    <span className="text-sm">GitHub repository not connected</span>
-                                  </div>
-                                )}
-                                {!vercelConnected && (
-                                  <div className="flex items-center gap-2 text-amber-700 ">
-                                    <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                                      <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                                    </svg>
-                                    <span className="text-sm">Vercel project not connected</span>
-                                  </div>
-                                )}
-                              </div>
-                              <p className="mt-3 text-sm text-gray-600 ">
-                                Go to 
-                                <button
-                                  onClick={() => {
-                                    setShowPublishPanel(false);
-                                    setShowGlobalSettings(true);
-                                  }}
-                                  className="text-indigo-600 hover:text-indigo-500 underline font-medium mx-1"
-                                >
-                                  Settings → Service Integrations
-                                </button>
-                                to connect.
-                              </p>
-                            </div>
-                          ) : null}
-                          
-                          <button
-                            disabled={publishLoading || deploymentStatus === 'deploying' || !githubConnected || !vercelConnected}
-                            onClick={async () => {
-                              console.log('🚀 Publish started');
-                              
-                              setPublishLoading(true);
-                              try {
-                                // Push to GitHub
-                                console.log('🚀 Pushing to GitHub...');
-                                const pushRes = await fetch(`${API_BASE}/api/projects/${projectId}/github/push`, { method: 'POST' });
-                                if (!pushRes.ok) {
-                                  const errorText = await pushRes.text();
-                                  console.error('🚀 GitHub push failed:', errorText);
-                                  throw new Error(errorText);
-                                }
-                                
-                                // Deploy to Vercel
-                                console.log('🚀 Deploying to Vercel...');
-                                const deployUrl = `${API_BASE}/api/projects/${projectId}/vercel/deploy`;
-                                
-                                const vercelRes = await fetch(deployUrl, {
-                                  method: 'POST'
-                                });
-                                if (!vercelRes.ok) {
-                                  const responseText = await vercelRes.text();
-                                  console.error('🚀 Vercel deploy failed:', responseText);
-                                }
-                                if (vercelRes.ok) {
-                                  const data = await vercelRes.json();
-                                  console.log('🚀 Deployment started, polling for status...');
-                                  
-                                  // Set deploying status BEFORE ending publishLoading to prevent gap
-                                  setDeploymentStatus('deploying');
-                                  
-                                  if (data.deployment_id) {
-                                    startDeploymentPolling(data.deployment_id);
-                                  }
-                                  
-                                  // Only set URL if deployment is already ready
-                                  if (data.status === 'READY' && data.deployment_url) {
-                                    const url = data.deployment_url.startsWith('http') ? data.deployment_url : `https://${data.deployment_url}`;
-                                    setPublishedUrl(url);
-                                    setDeploymentStatus('ready');
-                                  }
-                                } else {
-                                  const errorText = await vercelRes.text();
-                                  console.error('🚀 Vercel deploy failed:', vercelRes.status, errorText);
-                                  // if Vercel not connected, just close
-                                  setDeploymentStatus('idle');
-                                  setPublishLoading(false); // Stop loading even on Vercel deployment failure
-                                }
-                                // Keep panel open to show deployment progress
-                              } catch (e) {
-                                console.error('🚀 Publish failed:', e);
-                                alert('Publish failed. Check Settings and tokens.');
-                                setDeploymentStatus('idle');
-                                setPublishLoading(false); // Stop loading on error
-                                // Close panel after error
-                                setTimeout(() => {
-                                  setShowPublishPanel(false);
-                                }, 1000);
-                              } finally {
-                                loadDeployStatus();
-                              }
-                            }}
-                            className={`w-full px-4 py-3 rounded-lg font-medium text-white transition-colors ${
-                              publishLoading || deploymentStatus === 'deploying' || !githubConnected || !vercelConnected 
-                                ? 'bg-gray-400 cursor-not-allowed' 
-                                : 'bg-indigo-600 hover:bg-indigo-700 '
-                            }`}
-                          >
-                            {publishLoading 
-                              ? 'Publishing...' 
-                              : deploymentStatus === 'deploying'
-                              ? 'Deploying...'
-                              : !githubConnected || !vercelConnected 
-                              ? 'Connect Services First' 
-                              : deploymentStatus === 'ready' && publishedUrl ? 'Update' : 'Publish'
-                            }
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  )}
-                </div>
-              </div>
-              
+          <div className="flex h-full min-w-0 flex-1 flex-col pb-2 pr-2">
               {/* Content Area */}
-              <div className="flex-1 relative bg-black overflow-hidden">
+              <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
                 <AnimatePresence initial={false}>
                   {showPreview ? (
                   <MotionDiv
@@ -3545,15 +3373,15 @@ const persistProjectPreferences = useCallback(
                     style={{ height: '100%' }}
                   >
                 {previewUrl ? (
-                  <div className="relative w-full h-full bg-gray-100 flex flex-col">
+                  <div className="relative flex h-full w-full flex-col bg-gray-50">
                     <div className="flex-1 min-h-0 flex items-center justify-center relative overflow-hidden">
                       <div 
                         className={`bg-white ${
-                          deviceMode === 'mobile' 
-                            ? 'w-[375px] h-[667px] rounded-[25px] border-8 border-gray-800 shadow-2xl' 
+                          deviceMode === 'mobile'
+                            ? 'h-[667px] w-[375px] rounded-[32px] border-[7px] border-gray-900 shadow-2xl'
                             : deviceMode === 'tablet'
-                            ? 'w-[768px] h-full border-x border-gray-300 shadow-xl'
-                            : 'w-full h-full'
+                            ? 'h-full w-[768px] border-x border-gray-200 shadow-xl'
+                            : 'h-full w-full'
                         } overflow-hidden`}
                       >
                         <iframe 
@@ -3586,26 +3414,25 @@ const persistProjectPreferences = useCallback(
                           className="absolute inset-0 bg-gray-50 flex items-center justify-center z-10"
                           style={{ display: 'none' }}
                         >
-                          <div className="text-center max-w-md mx-auto p-6">
-                            <div className="text-4xl mb-4">🔄</div>
-                            <h3 className="text-lg font-semibold text-gray-800 mb-2">
+                          <div className="mx-auto max-w-sm p-6 text-center">
+                            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white ring-1 ring-gray-200">
+                              <WifiOff className="h-5 w-5 text-gray-500" />
+                            </div>
+                            <h3 className="mb-1 text-base font-semibold text-gray-900">
                               Connection Issue
                             </h3>
-                            <p className="text-gray-600 mb-4">
+                            <p className="mb-5 text-sm text-gray-500">
                               The preview couldn&apos;t load properly. Try clicking the refresh button to reload the page.
                             </p>
                             <button
-                              className="flex items-center gap-2 mx-auto px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors"
+                              className="mx-auto flex items-center gap-2 rounded-lg bg-gray-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-700"
                               onClick={() => {
                                 refreshPreview();
                                 const overlay = document.getElementById('iframe-error-overlay');
                                 if (overlay) overlay.style.display = 'none';
                               }}
                             >
-                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M1 4v6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                              </svg>
+                              <RotateCw size={14} />
                               Refresh Now
                             </button>
                           </div>
@@ -3646,7 +3473,7 @@ const persistProjectPreferences = useCallback(
                             type="button"
                             disabled={isRunning || hasActiveRequests}
                             onClick={handleFixPreviewErrorWithAI}
-                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-50"
+                            className="flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-gray-700 disabled:opacity-50"
                           >
                             <Wrench size={12} />
                             Fix with AI
@@ -3699,217 +3526,63 @@ const persistProjectPreferences = useCallback(
                     )}
                   </div>
                 ) : (
-                  <div className="h-full w-full flex items-center justify-center bg-gray-50 relative">
-                    {/* Gradient background similar to main page */}
-                    <div className="absolute inset-0">
-                      <div className="absolute inset-0 bg-white " />
-                      <div 
-                        className="absolute inset-0 hidden transition-all duration-1000 ease-in-out"
-                        style={{
-                          background: `radial-gradient(circle at 50% 100%, 
-                            ${activeBrandColor}66 0%, 
-                            ${activeBrandColor}4D 25%, 
-                            ${activeBrandColor}33 50%, 
-                            transparent 70%)`
-                        }}
-                      />
-                      {/* Light mode gradient - subtle */}
-                      <div 
-                        className="absolute inset-0 block transition-all duration-1000 ease-in-out"
-                        style={{
-                          background: `radial-gradient(circle at 50% 100%, 
-                            ${activeBrandColor}40 0%, 
-                            ${activeBrandColor}26 25%, 
-                            transparent 50%)`
-                        }}
-                      />
-                    </div>
-                    
-                    {/* Content with z-index to be above gradient */}
-                    <div className="relative z-10 w-full h-full flex items-center justify-center">
-                    {isStartingPreview ? (
-                      <MotionDiv 
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="text-center"
-                      >
-                        {/* Claudable Symbol with loading spinner */}
-                        <div className="w-40 h-40 mx-auto mb-6 relative">
-                          <div 
-                            className="w-full h-full"
-                            style={{
-                              backgroundColor: activeBrandColor,
-                              mask: 'url(/Symbol_white.png) no-repeat center/contain',
-                              WebkitMask: 'url(/Symbol_white.png) no-repeat center/contain',
-                              opacity: 0.9
-                            }}
-                          />
-                          
-                          {/* Loading spinner in center */}
-                          <div className="absolute inset-0 flex items-center justify-center">
-                            <div 
-                              className="w-14 h-14 border-4 rounded-full animate-spin"
-                              style={{
-                                borderTopColor: 'transparent',
-                                borderRightColor: activeBrandColor,
-                                borderBottomColor: activeBrandColor,
-                                borderLeftColor: activeBrandColor,
-                              }}
-                            />
+                  <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-white">
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: PREVIEW_GLOW }} />
+
+                    <div className="relative z-10 px-6 text-center">
+                      {isStartingPreview ? (
+                        <MotionDiv
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                        >
+                          <div className="relative mx-auto mb-6 h-20 w-20">
+                            <div className="h-full w-full opacity-90" style={BRAND_SYMBOL_STYLE} />
+                            <div className="absolute inset-0 flex items-center justify-center">
+                              <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-brand-500 border-t-transparent" />
+                            </div>
                           </div>
-                        </div>
-                        
-                        {/* Content */}
-                        <h3 className="text-xl font-semibold text-gray-900 mb-3">
-                          Starting Preview Server
-                        </h3>
-                        
-                        <div className="flex items-center justify-center gap-1 text-gray-600 ">
-                          <span>{previewInitializationMessage}</span>
+                          <h3 className="text-base font-semibold text-gray-900">
+                            Starting Preview Server
+                          </h3>
+                          <p className="mt-1 text-sm text-gray-500">{previewInitializationMessage}</p>
+                        </MotionDiv>
+                      ) : hasActiveRequests ? (
+                        <MotionDiv
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                        >
                           <MotionDiv
-                            className="flex gap-1 ml-2"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
+                            animate={{ rotate: 360 }}
+                            transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
+                            className="mx-auto mb-6 h-20 w-20"
                           >
-                            <MotionDiv
-                              animate={{ opacity: [0, 1, 0] }}
-                              transition={{ duration: 1.5, repeat: Infinity, delay: 0 }}
-                              className="w-1 h-1 bg-gray-600 rounded-full"
-                            />
-                            <MotionDiv
-                              animate={{ opacity: [0, 1, 0] }}
-                              transition={{ duration: 1.5, repeat: Infinity, delay: 0.3 }}
-                              className="w-1 h-1 bg-gray-600 rounded-full"
-                            />
-                            <MotionDiv
-                              animate={{ opacity: [0, 1, 0] }}
-                              transition={{ duration: 1.5, repeat: Infinity, delay: 0.6 }}
-                              className="w-1 h-1 bg-gray-600 rounded-full"
-                            />
+                            <div className="h-full w-full opacity-90" style={BRAND_SYMBOL_STYLE} />
                           </MotionDiv>
-                        </div>
-                      </MotionDiv>
-                    ) : (
-                    <div className="text-center">
-                      <MotionDiv
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.6, ease: "easeOut" }}
-                      >
-                        {/* Claudable Symbol */}
-                        {hasActiveRequests ? (
-                          <>
-                            <div className="w-40 h-40 mx-auto mb-6 relative">
-                              <MotionDiv
-                                animate={{ rotate: 360 }}
-                                transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-                                style={{ transformOrigin: "center center" }}
-                                className="w-full h-full"
-                              >
-                          <div 
-                            className="w-full h-full"
-                            style={{
-                              backgroundColor: activeBrandColor,
-                              mask: 'url(/Symbol_white.png) no-repeat center/contain',
-                              WebkitMask: 'url(/Symbol_white.png) no-repeat center/contain',
-                              opacity: 0.9
-                            }}
-                          />
-                              </MotionDiv>
-                            </div>
-                            
-                            <h3 className="text-2xl font-bold mb-3 relative overflow-hidden inline-block">
-                              <span 
-                                className="relative"
-                                style={{
-                                  background: `linear-gradient(90deg, 
-                                    #6b7280 0%, 
-                                    #6b7280 30%, 
-                                    #ffffff 50%, 
-                                    #6b7280 70%, 
-                                    #6b7280 100%)`,
-                                  backgroundSize: '200% 100%',
-                                  WebkitBackgroundClip: 'text',
-                                  backgroundClip: 'text',
-                                  WebkitTextFillColor: 'transparent',
-                                  animation: 'shimmerText 5s linear infinite'
-                                }}
-                              >
-                                Building...
-                              </span>
-                              <style>{`
-                                @keyframes shimmerText {
-                                  0% {
-                                    background-position: 200% center;
-                                  }
-                                  100% {
-                                    background-position: -200% center;
-                                  }
-                                }
-                              `}</style>
-                            </h3>
-                          </>
-                        ) : (
-                          <>
-                            <div
-                              onClick={!isRunning && !isStartingPreview ? start : undefined}
-                              className={`w-40 h-40 mx-auto mb-6 relative ${!isRunning && !isStartingPreview ? 'cursor-pointer group' : ''}`}
-                            >
-                              {/* Claudable Symbol with rotating animation when starting */}
-                              <MotionDiv
-                                className="w-full h-full"
-                                animate={isStartingPreview ? { rotate: 360 } : {}}
-                                transition={{ duration: 6, repeat: isStartingPreview ? Infinity : 0, ease: "linear" }}
-                              >
-                                <div 
-                                  className="w-full h-full"
-                                  style={{
-                                    backgroundColor: activeBrandColor,
-                                    mask: 'url(/Symbol_white.png) no-repeat center/contain',
-                                    WebkitMask: 'url(/Symbol_white.png) no-repeat center/contain',
-                                    opacity: 0.9
-                                  }}
-                                />
-                              </MotionDiv>
-                              
-                              {/* Icon in Center - Play or Loading */}
-                              <div className="absolute inset-0 flex items-center justify-center">
-                                {isStartingPreview ? (
-                                  <div 
-                                    className="w-14 h-14 border-4 rounded-full animate-spin"
-                                    style={{
-                                      borderTopColor: 'transparent',
-                                      borderRightColor: activeBrandColor,
-                                      borderBottomColor: activeBrandColor,
-                                      borderLeftColor: activeBrandColor,
-                                    }}
-                                  />
-                                ) : (
-                                  <MotionDiv
-                                    className="flex items-center justify-center"
-                                    whileHover={{ scale: 1.2 }}
-                                    whileTap={{ scale: 0.9 }}
-                                  >
-                                    <FaPlay 
-                                      size={32}
-                                    />
-                                  </MotionDiv>
-                                )}
-                              </div>
-                            </div>
-                            
-                            <h3 className="text-2xl font-bold text-gray-900 mb-3">
-                              Preview Not Running
-                            </h3>
-                            
-                            <p className="text-gray-600 max-w-lg mx-auto">
-                              Start your development server to see live changes
-                            </p>
-                          </>
-                        )}
-                      </MotionDiv>
-                    </div>
-                    )}
+                          <h3 className="text-shimmer text-lg font-semibold">Building...</h3>
+                        </MotionDiv>
+                      ) : (
+                        <MotionDiv
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                        >
+                          <div className="mx-auto mb-6 h-20 w-20 opacity-90" style={BRAND_SYMBOL_STYLE} />
+                          <h3 className="text-base font-semibold text-gray-900">
+                            Preview Not Running
+                          </h3>
+                          <p className="mt-1 text-sm text-gray-500">
+                            Start your development server to see live changes
+                          </p>
+                          <button
+                            type="button"
+                            onClick={start}
+                            disabled={isRunning}
+                            className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                            Start preview
+                          </button>
+                        </MotionDiv>
+                      )}
                     </div>
                   </div>
                 )}
@@ -3970,7 +3643,7 @@ const persistProjectPreferences = useCallback(
                               type="button"
                               onClick={() => openFile(match.path)}
                               className={`w-full text-left px-2.5 py-1.5 hover:bg-gray-100 ${
-                                selectedFile === match.path ? 'bg-blue-50' : ''
+                                selectedFile === match.path ? 'bg-brand-50' : ''
                               }`}
                             >
                               <div className="text-xs font-medium text-gray-800 truncate">{match.path}</div>
@@ -4027,17 +3700,14 @@ const persistProjectPreferences = useCallback(
                                 title={tabPath}
                                 className={`group flex items-center gap-2 px-3 py-1.5 cursor-pointer border-r border-gray-200 shrink-0 transition-colors ${
                                   isActive
-                                    ? 'bg-white border-t-2 border-t-blue-500 text-gray-900'
+                                    ? 'bg-white border-t-2 border-t-brand-500 text-gray-900'
                                     : 'bg-gray-100 text-gray-600 hover:bg-gray-200/70 hover:text-gray-800 border-t-2 border-t-transparent'
                                 }`}
                               >
                                 <span className="w-4 h-4 flex items-center justify-center shrink-0">
                                   {getFileIcon(tree.find(e => e.path === tabPath) || { path: tabPath, type: 'file' })}
                                 </span>
-                                <span
-                                  className="truncate max-w-[160px] text-[13px]"
-                                  style={{ fontFamily: "'Segoe UI', Tahoma, sans-serif" }}
-                                >
+                                <span className="truncate max-w-[160px] text-[13px]">
                                   {fileName}
                                 </span>
                                 {isTabDirty && (
@@ -4084,7 +3754,7 @@ const persistProjectPreferences = useCallback(
                             </span>
                           )}
                           <button
-                            className="px-3 py-1 text-xs font-medium rounded bg-blue-500 text-white hover:bg-blue-600 disabled:bg-gray-300 disabled:text-gray-600 disabled:cursor-not-allowed"
+                            className="px-3 py-1 text-xs font-medium rounded-md bg-gray-900 text-white hover:bg-gray-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed"
                             onClick={handleSaveFile}
                             disabled={!hasUnsavedChanges || isSavingFile}
                             title="Save (Cmd/Ctrl+S)"
@@ -4148,7 +3818,7 @@ const persistProjectPreferences = useCallback(
                     /* Welcome Screen */
                     <div className="flex-1 flex items-center justify-center bg-white ">
                       <div className="text-center">
-                        <span className="w-16 h-16 mb-4 opacity-10 text-gray-400 mx-auto flex items-center justify-center"><FaCode size={64} /></span>
+                        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-gray-400"><Code2 size={22} /></span>
                         <h3 className="text-lg font-medium text-gray-700 mb-2">
                           Welcome to Code Editor
                         </h3>
@@ -4185,7 +3855,7 @@ const persistProjectPreferences = useCallback(
                               type="button"
                               disabled={isRunning || hasActiveRequests}
                               onClick={handleFixTypeErrorsWithAI}
-                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-50"
+                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-50"
                             >
                               <Wrench size={11} />
                               Fix with AI
@@ -4232,7 +3902,7 @@ const persistProjectPreferences = useCallback(
                             >
                               <span className="text-red-600 shrink-0 font-semibold">{err.code}</span>
                               {err.file && (
-                                <span className="text-blue-600 shrink-0 hover:underline">
+                                <span className="text-brand-700 shrink-0 hover:underline">
                                   {err.file}:{err.line}:{err.column}
                                 </span>
                               )}
@@ -4252,40 +3922,38 @@ const persistProjectPreferences = useCallback(
                 )}
                 </AnimatePresence>
               </div>
-            </div>
           </div>
         </div>
       </div>
-      
 
       {/* Publish Modal */}
       {showPublishPanel && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowPublishPanel(false)} />
+          <div className="absolute inset-0 bg-gray-900/30 backdrop-blur-[2px]" onClick={() => setShowPublishPanel(false)} />
           <div className="relative w-full max-w-lg bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden">
               <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gray-50/60 ">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white bg-black border border-black/10 ">
-                  <FaRocket size={14} />
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white bg-gray-900">
+                  <Rocket size={15} />
                 </div>
                 <div>
                   <h3 className="text-base font-semibold text-gray-900 ">Publish Project</h3>
                   <p className="text-xs text-gray-600 ">Deploy with Vercel, linked to your GitHub repo</p>
                 </div>
               </div>
-              <button onClick={() => setShowPublishPanel(false)} className="text-gray-400 hover:text-gray-600 ">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+              <button onClick={() => setShowPublishPanel(false)} className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="Close">
+                <X size={18} />
               </button>
             </div>
 
             <div className="p-6 space-y-4">
               {deploymentStatus === 'deploying' && (
-                <div className="p-4 rounded-xl border border-blue-200 bg-blue-50 ">
+                <div className="p-4 rounded-xl border border-brand-200 bg-brand-50">
                   <div className="flex items-center gap-2 mb-1">
-                    <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                    <p className="text-sm font-medium text-blue-700 ">Deployment in progress…</p>
+                    <Loader2 size={16} className="animate-spin text-brand-600" />
+                    <p className="text-sm font-medium text-brand-800">Deployment in progress…</p>
                   </div>
-                  <p className="text-xs text-blue-700/80 ">Building and deploying your project. This may take a few minutes.</p>
+                  <p className="text-xs text-brand-700/80">Building and deploying your project. This may take a few minutes.</p>
                 </div>
               )}
 
@@ -4382,8 +4050,8 @@ const persistProjectPreferences = useCallback(
                 }}
                 className={`w-full px-4 py-3 rounded-xl font-medium text-white transition ${
                   publishLoading || deploymentStatus === 'deploying' || !githubConnected || !vercelConnected
-                    ? 'bg-gray-400 cursor-not-allowed'
-                    : 'bg-black hover:bg-gray-900'
+                    ? 'bg-gray-300 cursor-not-allowed'
+                    : 'bg-gray-900 hover:bg-gray-700'
                 }`}
               >
                 {publishLoading ? 'Publishing…' : deploymentStatus === 'deploying' ? 'Deploying…' : (!githubConnected || !vercelConnected) ? 'Connect Services First' : (deploymentStatus === 'ready' && publishedUrl ? 'Update' : 'Publish')}
