@@ -1,14 +1,13 @@
 "use client";
 import React, { useEffect, useState, useRef, ReactElement, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import { useWebSocket } from '@/hooks/useWebSocket';
-import { Brain, Loader2, MessageCircle } from 'lucide-react';
+import { AlertCircle, Image as ImageIcon, ImageOff, Loader2, X } from 'lucide-react';
 import ToolResultItem from './ToolResultItem';
 import ThinkingSection from './ThinkingSection';
 import type { ChatMessage, RealtimeEvent, RealtimeStatus } from '@/types';
 import { toChatMessage, normalizeChatContent } from '@/lib/serializers/client/chat';
-import { toRelativePath } from '@/lib/utils/path';
+import { isAbsolutePath, toRelativePath } from '@/lib/utils/path';
 
 const BASE_MARKDOWN_COMPONENTS = {
   p: ({ children }: { children?: React.ReactNode }) => (
@@ -845,10 +844,6 @@ const integrateMessages = (
             (!preservedAttachments || preservedAttachments.length === 0)
           ) {
             preservedAttachments = [...existingAttachments];
-            console.log('🖼️ Preserving optimistic attachments for request:', {
-              requestId: message.requestId,
-              attachments: preservedAttachments,
-            });
           }
           map.delete(key);
         }
@@ -1101,13 +1096,6 @@ const ToolMessage = ({
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
-interface LogEntry {
-  id: string;
-  type: string;
-  data: any;
-  timestamp: string;
-}
-
 interface ActiveSession {
   status: string;
   sessionId?: string;
@@ -1134,8 +1122,6 @@ interface ChatLogProps {
 
 export default function ChatLog({ projectId, onSessionStatusChange, onProjectStatusUpdate, onSseFallbackActive, onPreviewError, onPreviewSuccess, onCheckpointEvent, startRequest, completeRequest, onAddUserMessage }: ChatLogProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -1294,16 +1280,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
       event,
       details
     });
-
-    // Log significant events
-    if (event === 'received' || event === 'processed' || event === 'replaced_optimistic') {
-      console.log(`🔍 [Lifecycle] Message ${event}:`, {
-        messageId,
-        source: lifecycle.source,
-        details,
-        totalEvents: lifecycle.events.length
-      });
-    }
   }, []);
 
   const isMessageProcessed = useCallback((message: ChatMessage): boolean => {
@@ -1364,7 +1340,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     const pendingIds = pendingMessageIds.current;
 
     return () => {
-      console.log('🧹 [Cleanup] Cleaning up ChatLog state for project change');
       processedIds.clear();
       processedRequests.clear();
       sources.clear();
@@ -1379,8 +1354,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     if (!projectId) return;
 
     try {
-      console.log('[ChatLog] Checking for missing messages due to network interruption...');
-
       // Get current message count from UI state
       const currentMessageCount = messages.length;
 
@@ -1393,7 +1366,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
 
       // If database has more messages than UI state, trigger a reload flag
       if (totalMessages > currentMessageCount) {
-        console.log(`[ChatLog] Detected ${totalMessages - currentMessageCount} missing messages. Setting reload flag...`);
         // Set a flag to trigger reload in the polling effect
         setHasLoadedOnce(false);
       }
@@ -1476,18 +1448,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         return false;
       }
       return true;
-    });
-
-    filteredMessages.forEach((msg) => {
-      if (
-        Array.isArray((msg.metadata as any)?.attachments) &&
-        (msg.metadata as any).attachments.length > 0
-      ) {
-        console.log('🖼️ Realtime message includes attachments:', {
-          messageId: msg.id,
-          attachments: (msg.metadata as any).attachments,
-        });
-      }
     });
 
     let processedInUpdate = false;
@@ -1577,7 +1537,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
   );
 
   const handleRealtimeError = useCallback((error: Error) => {
-    console.error('🔌 [Realtime] Error:', error);
+    console.error('[Realtime] Error:', error);
     setEnableSseFallback(true);
   }, []);
 
@@ -1658,7 +1618,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     onMessage: handleRealtimeMessage,
     onStatus: handleRealtimeStatus,
     onConnect: () => {
-      console.log('🔌 [Transport] WebSocket connected, switching to WebSocket transport');
       setEnableSseFallback(false);
       hasLoggedSseFallbackRef.current = false;
       onSseFallbackActive?.(false);
@@ -1671,7 +1630,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
       recoverMissingMessages();
     },
     onDisconnect: () => {
-      console.log('🔌 [Transport] WebSocket disconnected, preparing SSE fallback');
       setEnableSseFallback(true);
       activeTransport.current = null; // Reset transport to allow SSE to take over
     },
@@ -1760,13 +1718,12 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
 
       try {
         if (!hasLoggedSseFallbackRef.current) {
-          console.warn('🔄 [Transport] WebSocket unavailable, switching to SSE transport');
+          console.warn('[Transport] WebSocket unavailable, switching to SSE transport');
           hasLoggedSseFallbackRef.current = true;
         }
 
         // Only activate SSE if WebSocket is not connected
         if (activeTransport.current === 'websocket') {
-          console.log('🔄 [Transport] WebSocket is active, skipping SSE connection');
           return;
         }
 
@@ -1787,7 +1744,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         eventSource = source;
 
         source.onopen = () => {
-          console.log('🔄 [Transport] SSE connection established');
           setIsSseConnected(true);
           onSseFallbackActiveRef.current?.(true);
           // Recover any missing messages that might have been lost during SSE disconnection
@@ -1802,7 +1758,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
             const envelope = JSON.parse(event.data) as RealtimeEvent;
             handleRealtimeEnvelopeRef.current(envelope);
           } catch (error) {
-            console.error('🔄 [Realtime] Failed to parse SSE message:', error);
+            console.error('[Realtime] Failed to parse SSE message:', error);
           }
         };
 
@@ -1814,13 +1770,13 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
           if (reconnectTimer) {
             clearTimeout(reconnectTimer);
           }
-          console.warn('🔄 [Realtime] SSE connection lost, retrying...');
+          console.warn('[Realtime] SSE connection lost, retrying...');
           source.close();
           reconnectTimer = setTimeout(connectSse, 2000);
         };
       } catch (error) {
         setIsSseConnected(false);
-        console.error('🔄 [Realtime] Failed to establish SSE connection:', error);
+        console.error('[Realtime] Failed to establish SSE connection:', error);
       }
     };
 
@@ -1896,7 +1852,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     return toolPatterns.some(pattern => pattern.test(content));
   }, []);
 
-  useEffect(scrollToBottom, [messages, logs]);
+  useEffect(scrollToBottom, [messages]);
 
   useEffect(() => {
     setExpandedToolMessages((prev) => {
@@ -2050,35 +2006,14 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
             ? expandMessagesList(chatMessages.map(toChatMessage), ensureStableMessageId)
             : [];
 
-          console.log('[ChatLog] Loaded messages from API:', {
-            totalMessages: normalized.length,
-            messagesWithMetadata: normalized.filter(msg => !!msg.metadata).length,
-            messagesWithAttachments: normalized.filter(msg =>
-              msg.metadata &&
-              typeof msg.metadata === 'object' &&
-              (msg.metadata as any).attachments
-            ).length,
-            sampleMessageMetadata: normalized[0]?.metadata
-          });
-
           // Update pagination state
           if (payload.pagination) {
-            console.log(`[ChatLog] Loaded ${payload.pagination.count}/${payload.totalCount} messages`);
             setHasMoreMessages(payload.pagination.hasMore || false);
             setTotalMessageCount(payload.totalCount || 0);
           } else {
             setHasMoreMessages(false);
             setTotalMessageCount(normalized.length);
           }
-
-          normalized.forEach((message) => {
-            if (Array.isArray((message.metadata as any)?.attachments) && (message.metadata as any).attachments.length > 0) {
-              console.log('🖼️ DB loaded message with attachments:', {
-                messageId: message.id,
-                attachments: (message.metadata as any).attachments,
-              });
-            }
-          });
 
           setMessages((prev) => integrateMessages(prev, normalized));
         }
@@ -2129,7 +2064,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         if (payload.pagination) {
           setHasMoreMessages(payload.pagination.hasMore || false);
           setTotalMessageCount(payload.totalCount || 0);
-          console.log(`[ChatLog] Loaded ${payload.pagination.count} older messages (${messages.length + normalized.length}/${payload.totalCount} total)`);
         }
 
         // Prepend older messages to the existing list
@@ -2195,9 +2129,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
           setActiveSession(sessionData);
 
           if (session.status === 'active' || session.status === 'running') {
-            if (process.env.NODE_ENV === 'development') {
-              console.log('Found active session:', session.sessionId);
-            }
             onSessionStatusChange?.(true);
 
             // Start polling session status
@@ -2316,49 +2247,14 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     setHasLoadedOnce(false);
     setIsLoading(true);
     setMessages([]);
-    setLogs([]);
     setExpandedToolMessages({});
     fallbackMessageIdRef.current.clear();
     visibleToolMessageIdsRef.current.clear();
   }, [projectId]);
 
-  // Handle log entries from other WebSocket data
-  const handleWebSocketData = (data: any) => {
-    // Filter out system-internal messages that shouldn't be shown to users
-    const internalMessageTypes = [
-      'cli_output',        // CLI execution logs
-      'session_status',    // Session state updates  
-      'status',            // Generic status updates
-      'message',           // Already handled by onMessage
-      'project_status',    // Already handled by onStatus
-      'act_complete'       // Already handled by onStatus
-    ];
-    
-    // Only add to logs if it's not an internal message type
-    if (!internalMessageTypes.includes(data.type)) {
-      const logEntry: LogEntry = {
-        id: `${Date.now()}-${Math.random()}`,
-        type: data.type,
-        data: data.data || data,
-        timestamp: data.timestamp || new Date().toISOString()
-      };
-      
-      setLogs(prev => [...prev, logEntry]);
-    }
-  };
-
-  const formatTime = (timestamp: string) => {
-    return new Date(timestamp).toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false
-    });
-  };
-
-  // Function to convert file paths to relative paths
+  // Shorten absolute file paths. Plain replies such as "done" or "hello.txt" stay as written.
   const shortenPath = (text: string) => {
-    if (!text) return text;
+    if (!text || !isAbsolutePath(text)) return text;
     return toRelativePath(text);
   };
 
@@ -2381,68 +2277,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
   const renderContentWithThinking = (content: string): ReactElement => (
     <MemoizedMarkdownWithThinking content={content} />
   );
-
-  // Function to get message type label and styling
-  const getMessageTypeInfo = (message: ChatMessage) => {
-    const { role, messageType } = message;
-    
-    // Handle different message types
-    switch (messageType) {
-      case 'tool_result':
-        return {
-          bgClass: 'bg-blue-50 border border-blue-200 ',
-          textColor: 'text-blue-900 ',
-          labelColor: 'text-blue-600 '
-        };
-      case 'system':
-        return {
-          bgClass: 'bg-green-50 border border-green-200 ',
-          textColor: 'text-green-900 ',
-          labelColor: 'text-green-600 '
-        };
-      case 'error':
-        return {
-          bgClass: 'bg-red-50 border border-red-200 ',
-          textColor: 'text-red-900 ',
-          labelColor: 'text-red-600 '
-        };
-      case 'info':
-        return {
-          bgClass: 'bg-yellow-50 border border-yellow-200 ',
-          textColor: 'text-yellow-900 ',
-          labelColor: 'text-yellow-600 '
-        };
-      default:
-        // Handle by role
-        switch (role) {
-          case 'user':
-            return {
-              bgClass: 'bg-white border border-gray-200 ',
-              textColor: 'text-gray-900 ',
-              labelColor: 'text-gray-600 '
-            };
-          case 'system':
-            return {
-              bgClass: 'bg-green-50 border border-green-200 ',
-              textColor: 'text-green-900 ',
-              labelColor: 'text-green-600 '
-            };
-          case 'tool':
-            return {
-              bgClass: 'bg-purple-50 border border-purple-200 ',
-              textColor: 'text-purple-900 ',
-              labelColor: 'text-purple-600 '
-            };
-          case 'assistant':
-          default:
-            return {
-              bgClass: 'bg-white border border-gray-200 ',
-              textColor: 'text-gray-900 ',
-              labelColor: 'text-gray-600 '
-            };
-        }
-    }
-  };
 
   // Message filtering function - hide internal tool results and system messages
   const shouldDisplayMessage = (message: ChatMessage) => {
@@ -2535,160 +2369,13 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     return true;
   };
 
-  const renderLogEntry = (log: LogEntry) => {
-    switch (log.type) {
-      case 'system':
-        return (
-          <div>
-            System connected (Model: {log.data.model || 'Unknown'})
-          </div>
-        );
-
-      case 'act_start':
-        return (
-          <div>
-            Starting task: {shortenPath(log.data.instruction)}
-          </div>
-        );
-
-      case 'text':
-        return (
-          <div>
-            <ReactMarkdown components={BASE_MARKDOWN_COMPONENTS}>
-              {shortenPath(log.data.content)}
-            </ReactMarkdown>
-          </div>
-        );
-
-      case 'thinking':
-        return (
-          <div className="italic">
-            Thinking: {shortenPath(log.data.content)}
-          </div>
-        );
-
-      case 'tool_start':
-        return (
-          <div>
-            Using tool: {shortenPath(log.data.summary || log.data.tool_name)}
-          </div>
-        );
-
-      case 'tool_result':
-        const isError = log.data.is_error;
-        return (
-          <div>
-            {shortenPath(log.data.summary)} {isError ? 'failed' : 'completed'}
-          </div>
-        );
-
-      case 'result':
-        return (
-          <div>
-            Task completed ({log.data.duration_ms}ms, {log.data.turns} turns
-            {log.data.total_cost_usd && `, $${log.data.total_cost_usd.toFixed(4)}`})
-          </div>
-        );
-
-      case 'act_complete':
-        return (
-          <div className="font-medium">
-            Task completed: {shortenPath(log.data.commit_message || log.data.changes_summary)}
-          </div>
-        );
-
-      case 'error':
-        return (
-          <div>
-            Error occurred: {shortenPath(log.data.message)}
-          </div>
-        );
-
-      default:
-        return (
-          <div>
-            {log.type}: {typeof log.data === 'object' ? JSON.stringify(log.data).substring(0, 100) : String(log.data).substring(0, 100)}...
-          </div>
-        );
-    }
-  };
-
-  const openDetailModal = (log: LogEntry) => {
-    setSelectedLog(log);
-  };
-
-  const closeDetailModal = () => {
-    setSelectedLog(null);
-  };
-
-  const renderDetailModal = () => {
-    if (!selectedLog) return null;
-
-    const { type, data } = selectedLog;
-
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/30 p-4 backdrop-blur-[2px]">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.9 }}
-        >
-          <div className="max-h-[80vh] max-w-4xl overflow-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-xl">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="text-lg font-semibold text-gray-900 ">Log Details</h3>
-            <button
-              onClick={closeDetailModal}
-              className="text-gray-500 hover:text-gray-700 text-xl"
-            >
-              ✕
-            </button>
-          </div>
-
-          <div className="space-y-4">
-            <div className="text-gray-900 ">
-              <strong className="text-gray-700 ">Type:</strong> {type}
-            </div>
-            <div className="text-gray-900 ">
-              <strong className="text-gray-700 ">Time:</strong> {formatTime(selectedLog.timestamp)}
-            </div>
-
-            {type === 'tool_result' && data.diff_info && (
-              <div>
-                <strong className="text-gray-700 ">Changes:</strong>
-                <pre className="bg-gray-100 p-3 rounded-lg overflow-x-auto text-xs font-mono">
-                  {data.diff_info}
-                </pre>
-              </div>
-            )}
-
-            <div>
-              <strong className="text-gray-700 ">Detailed Data:</strong>
-              <pre className="bg-gray-100 p-3 rounded-lg overflow-x-auto text-xs font-mono">
-                {JSON.stringify(data, null, 2)}
-              </pre>
-            </div>
-          </div>
-          </div>
-        </motion.div>
-      </div>
-    );
-  };
-
   // Expose add/remove message functions to parent
   useEffect(() => {
     if (onAddUserMessage) {
       const addMessage = (message: ChatMessage) => {
-        console.log('🔄 [Parent] Adding message via parent callback:', {
-          messageId: message.id,
-          role: message.role,
-          isOptimistic: message.isOptimistic,
-          requestId: message.requestId
-        });
-
         setMessages((prev) => {
           const exists = prev.some(m => m.id === message.id);
           if (exists) {
-            console.log('🔄 [Parent] Message already exists, skipping:', message.id);
             return prev;
           }
 
@@ -2699,20 +2386,11 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
             );
 
             if (optimisticMessages.length > 0) {
-              console.log('🔄 [Parent] Found optimistic messages to replace via parent callback:', {
-                count: optimisticMessages.length,
-                requestId: message.requestId,
-                realId: message.id,
-                realRole: message.role,
-                optimisticIds: optimisticMessages.map(m => m.id)
-              });
-
               // Atomic operation: remove ALL optimistic messages for this requestId
               let newMessages = [...prev];
               optimisticMessages.forEach(optimisticMessage => {
                 const index = newMessages.findIndex(m => m.id === optimisticMessage.id);
                 if (index !== -1) {
-                  console.log('🔄 [Parent] Removing optimistic message:', optimisticMessage.id);
                   newMessages.splice(index, 1);
                 }
               });
@@ -2726,7 +2404,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
       };
 
       const removeMessage = (messageId: string) => {
-        console.log('🔄 [Parent] Removing message via parent callback:', messageId);
         setMessages((prev) => prev.filter(m => m.id !== messageId));
       };
 
@@ -2736,61 +2413,36 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
 
   return (
     <div className="flex h-full flex-col">
-
-      {/* Error Display */}
       {hasError && (
-        <div className="mx-4 mt-3 rounded-xl border border-red-200 bg-red-50 p-3.5">
-          <div className="flex items-start justify-between">
-            <div className="flex items-start">
-              <div className="flex-shrink-0">
-                <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                </svg>
-              </div>
-              <div className="ml-3">
-                <h3 className="text-sm font-medium text-red-800 dark:text-red-200">
-                  Connection error
-                </h3>
-                <div className="mt-2 text-sm text-red-700 dark:text-red-300">
-                  <p>{errorMessage}</p>
-                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                    Retrying automatically in a few seconds...
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="ml-auto pl-3">
-              <button
-                onClick={clearError}
-                className="inline-flex text-red-400 hover:text-red-600 focus:outline-none focus:text-red-600 transition-colors"
-              >
-                <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-                </svg>
-              </button>
-            </div>
-          </div>
+        <div role="alert" className="mx-4 mt-2 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+          <p className="min-w-0 flex-1 break-words">{errorMessage}</p>
+          <button
+            type="button"
+            onClick={clearError}
+            className="shrink-0 rounded p-0.5 text-red-400 transition-colors hover:text-red-700"
+            aria-label="Dismiss"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
-      {/* Display messages and logs together */}
       <div className="custom-scrollbar flex-1 overflow-y-auto px-4 pb-4 pt-1">
         {isLoading && !hasLoadedOnce && !hasError && (
-          <div className="flex items-center justify-center h-32 text-gray-400 text-sm">
-            <div className="flex flex-col items-center">
-              <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-gray-400" />
-              <p>Loading chat history...</p>
+          // Fades in only when history takes longer than a moment, so quick loads never flash
+          <div className="animate-delayed-fade-in space-y-5 pt-4" aria-hidden="true">
+            <div className="ml-auto h-10 w-3/5 rounded-2xl bg-gray-200/60" />
+            <div className="space-y-2">
+              <div className="h-3 w-4/5 rounded bg-gray-200/60" />
+              <div className="h-3 w-3/5 rounded bg-gray-200/60" />
             </div>
+            <div className="ml-auto h-10 w-2/5 rounded-2xl bg-gray-200/60" />
           </div>
         )}
-        
-        {!isLoading && messages.length === 0 && logs.length === 0 && (
-          <div className="flex items-center justify-center h-32 text-gray-400 text-sm">
-            <div className="text-center">
-              <MessageCircle className="mx-auto mb-2 h-5 w-5 text-gray-400" />
-              <p>Start a conversation with your agent</p>
-            </div>
-          </div>
+
+        {!isLoading && messages.length === 0 && (
+          <p className="pt-8 text-center text-[13px] text-gray-400">No messages yet</p>
         )}
 
         {/* Load older messages button */}
@@ -2897,7 +2549,6 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
                                         const allCandidatesFailed = resolvedCandidates.every(url => failedImageUrls.has(url));
 
                                         const handleImageError = () => {
-                                          console.error('❌ Image failed to load:', imageUrl);
                                           setFailedImageUrls(prev => {
                                             const next = new Set(prev);
                                             next.add(imageUrl);
@@ -2906,35 +2557,24 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
                                         };
 
                                         return (
-                                          <div key={idx} className="relative group">
-                                            <div className="h-32 w-32 overflow-hidden rounded-xl border border-gray-200 bg-gray-100">
-                                              {allCandidatesFailed ? (
-                                                // Show an icon when loading fails
-                                                <div className="w-full h-full flex items-center justify-center">
-                                                  <svg className="w-16 h-16 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                                  </svg>
-                                                </div>
-                                              ) : (
-                                                // Display the image when it loads successfully
-                                                /* eslint-disable-next-line @next/next/no-img-element */
-                                                <img
-                                                  src={imageUrl}
-                                                  alt={`Image ${idx + 1}`}
-                                                  className="w-full h-full object-cover"
-                                                  onError={handleImageError}
-                                                />
-                                              )}
-                                            </div>
-                                            <div className="absolute inset-0 rounded-xl bg-black bg-opacity-0 transition-opacity group-hover:bg-opacity-30 flex items-center justify-center">
-                                              <span className="text-white text-sm font-medium opacity-0 group-hover:opacity-100 transition-opacity bg-black bg-opacity-60 px-2 py-1 rounded">
-                                                #{idx + 1}
-                                              </span>
-                                            </div>
-                                            {/* Tooltip with filename */}
-                                            <div className="absolute bottom-full mb-1 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10">
-                                              {toRelativePath(attachment.name)}
-                                            </div>
+                                          <div
+                                            key={idx}
+                                            className="h-32 w-32 overflow-hidden rounded-xl border border-gray-200 bg-gray-100"
+                                            title={toRelativePath(attachment.name)}
+                                          >
+                                            {allCandidatesFailed ? (
+                                              <div className="flex h-full w-full items-center justify-center">
+                                                <ImageOff className="h-6 w-6 text-gray-400" />
+                                              </div>
+                                            ) : (
+                                              /* eslint-disable-next-line @next/next/no-img-element */
+                                              <img
+                                                src={imageUrl}
+                                                alt={`Image ${idx + 1}`}
+                                                className="h-full w-full object-cover"
+                                                onError={handleImageError}
+                                              />
+                                            )}
                                           </div>
                                         );
                                       })}
@@ -2947,21 +2587,12 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
                                       {imagePaths.map((path, idx) => {
                                         const filename = path.split('/').pop() || 'image';
                                         return (
-                                          <div key={idx} className="relative group">
-                                            <div className="flex h-32 w-32 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-100">
-                                              <svg className="w-16 h-16 text-gray-400 " fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                              </svg>
-                                            </div>
-                                            <div className="absolute inset-0 rounded-xl bg-black bg-opacity-0 transition-opacity group-hover:bg-opacity-30 flex items-center justify-center">
-                                              <span className="text-white text-sm font-medium opacity-0 group-hover:opacity-100 transition-opacity bg-black bg-opacity-60 px-2 py-1 rounded">
-                                                #{idx + 1}
-                                              </span>
-                                            </div>
-                                            {/* Tooltip with filename */}
-                                            <div className="absolute bottom-full mb-1 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10">
-                                              {filename}
-                                            </div>
+                                          <div
+                                            key={idx}
+                                            className="flex h-32 w-32 items-center justify-center rounded-xl border border-gray-200 bg-gray-100"
+                                            title={filename}
+                                          >
+                                            <ImageIcon className="h-6 w-6 text-gray-400" />
                                           </div>
                                         );
                                       })}
@@ -2994,6 +2625,14 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
                         isExpanded={toolExpanded}
                         onToggle={onToggleTool}
                       />
+                    ) : message.messageType === 'error' ? (
+                      <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] leading-relaxed text-red-800">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{shortenPath(messageText)}</p>
+                      </div>
+                    ) : message.role === 'system' && message.messageType === 'info' ? (
+                      // Status notes such as a stopped run or a model switch
+                      <p className="text-[13px] text-gray-500">{messageText}</p>
                     ) : (
                       // Regular agent message - plain text
                       <div className="text-[14px] leading-relaxed text-gray-800">
@@ -3005,43 +2644,16 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
             </div>
           );
         })}
-        
-        {/* Render filtered agent logs as plain text */}
-        {logs.filter(log => {
-          // Hide internal tool results and system logs
-          const hideTypes = ['tool_result', 'tool_start', 'system'];
-          return !hideTypes.includes(log.type);
-        }).map((log, index) => (
-          <div
-            key={log.id ?? `log-${index}`}
-            className="my-3 w-full cursor-pointer"
-            onClick={() => openDetailModal(log)}
-          >
-            <div className="text-[13px] leading-relaxed text-gray-600">
-              {renderLogEntry(log)}
-            </div>
-          </div>
-        ))}
-        
-        {/* Loading indicator for waiting response */}
+
         {isWaitingForResponse && (
-          <div className="my-5 flex items-center gap-2.5" role="status" aria-live="polite">
-            <span className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500 [animation-delay:-0.3s]" />
-              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500 [animation-delay:-0.15s]" />
-              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500" />
-            </span>
-            <span className="text-shimmer text-sm font-medium">Thinking</span>
+          <div className="my-4 flex h-7 items-center gap-2 text-[13px] text-gray-500" role="status" aria-live="polite">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400" />
+            Thinking
           </div>
         )}
-        
+
         <div ref={logsEndRef} />
       </div>
-
-      {/* Detail modal */}
-      <AnimatePresence initial={false}>
-        {selectedLog && renderDetailModal()}
-      </AnimatePresence>
     </div>
   );
 }

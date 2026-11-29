@@ -11,7 +11,7 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
-import { toRelativePath } from '@/lib/utils/path';
+import { isAbsolutePath, toRelativePath } from '@/lib/utils/path';
 
 interface ToolResultItemProps {
   action: 'Edited' | 'Created' | 'Read' | 'Deleted' | 'Generated' | 'Searched' | 'Executed';
@@ -30,6 +30,8 @@ const ACTION_ICONS: Record<ToolResultItemProps['action'], LucideIcon> = {
   Searched: Search,
   Executed: SquareTerminal,
 };
+
+const FILE_ACTIONS = new Set<ToolResultItemProps['action']>(['Edited', 'Created', 'Read', 'Deleted']);
 
 const ToolResultItem: React.FC<ToolResultItemProps> = ({
   action,
@@ -53,8 +55,9 @@ const ToolResultItem: React.FC<ToolResultItemProps> = ({
     onToggle?.(nextExpanded);
   };
 
-  // Convert to relative path for display
-  const displayPath = toRelativePath(filePath);
+  // File actions show project-relative paths. Commands and search patterns stay as written.
+  const displayPath =
+    FILE_ACTIONS.has(action) || isAbsolutePath(filePath) ? toRelativePath(filePath) : filePath;
   const ActionIcon = ACTION_ICONS[action] ?? SquareTerminal;
 
   return (
