@@ -2,7 +2,7 @@
  * Shared CLI Types
  */
 
-export type CLIType = 'claude' | 'cursor';
+export type CLIType = 'claude' | 'codex' | 'gemini' | 'opencode';
 
 export type CLIStatus = 'available' | 'unavailable' | 'checking';
 

@@ -160,6 +160,9 @@ const TOOL_NAME_ACTION_MAP: Record<string, ToolAction> = {
   update_file: 'Edited',
   apply_patch: 'Edited',
   patch_file: 'Edited',
+  replace_file_content: 'Edited',
+  multi_replace_file_content: 'Edited',
+  sed_file: 'Edited',
   remove_file: 'Deleted',
   delete_file: 'Deleted',
   delete: 'Deleted',
@@ -176,6 +179,7 @@ const TOOL_NAME_ACTION_MAP: Record<string, ToolAction> = {
   run_bash: 'Executed',
   shell: 'Executed',
   todo_write: 'Generated',
+  todowrite: 'Generated',
   todo: 'Generated',
   plan_write: 'Generated',
 };
@@ -1715,6 +1719,17 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     };
   }, [isConnected, isConnecting, onSseFallbackActive]);
 
+  // Read the latest handlers through refs so the SSE stream is not reopened on every render.
+  // Reopening drops status events (starting/running) published in between.
+  const handleRealtimeEnvelopeRef = useRef(handleRealtimeEnvelope);
+  const recoverMissingMessagesRef = useRef(recoverMissingMessages);
+  const onSseFallbackActiveRef = useRef(onSseFallbackActive);
+  useEffect(() => {
+    handleRealtimeEnvelopeRef.current = handleRealtimeEnvelope;
+    recoverMissingMessagesRef.current = recoverMissingMessages;
+    onSseFallbackActiveRef.current = onSseFallbackActive;
+  }, [handleRealtimeEnvelope, recoverMissingMessages, onSseFallbackActive]);
+
   useEffect(() => {
     if (!projectId) return;
     if (!enableSseFallback) return;
@@ -1774,9 +1789,9 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         source.onopen = () => {
           console.log('🔄 [Transport] SSE connection established');
           setIsSseConnected(true);
-          onSseFallbackActive?.(true);
+          onSseFallbackActiveRef.current?.(true);
           // Recover any missing messages that might have been lost during SSE disconnection
-          recoverMissingMessages();
+          recoverMissingMessagesRef.current();
         };
 
         source.onmessage = (event) => {
@@ -1785,7 +1800,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
           }
           try {
             const envelope = JSON.parse(event.data) as RealtimeEvent;
-            handleRealtimeEnvelope(envelope);
+            handleRealtimeEnvelopeRef.current(envelope);
           } catch (error) {
             console.error('🔄 [Realtime] Failed to parse SSE message:', error);
           }
@@ -1822,7 +1837,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         clearTimeout(reconnectTimer);
       }
     };
-  }, [projectId, enableSseFallback, handleRealtimeEnvelope, onSseFallbackActive, recoverMissingMessages]);
+  }, [projectId, enableSseFallback]);
 
   useEffect(() => {
     return () => {

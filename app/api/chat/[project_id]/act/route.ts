@@ -12,11 +12,11 @@ import {
 import { createMessage } from '@/lib/services/message';
 import { initializeNextJsProject as initializeClaudeProject, applyChanges as applyClaudeChanges } from '@/lib/services/cli/claude';
 import { initializeNextJsProject as initializeCodexProject, applyChanges as applyCodexChanges } from '@/lib/services/cli/codex';
-import { initializeNextJsProject as initializeCursorProject, applyChanges as applyCursorChanges } from '@/lib/services/cli/cursor';
-import { initializeNextJsProject as initializeQwenProject, applyChanges as applyQwenChanges } from '@/lib/services/cli/qwen';
-import { initializeNextJsProject as initializeGLMProject, applyChanges as applyGLMChanges } from '@/lib/services/cli/glm';
-import { initializeNextJsProject as initializeMiniMaxProject, applyChanges as applyMiniMaxChanges } from '@/lib/services/cli/minimax';
+import { initializeNextJsProject as initializeGeminiProject, applyChanges as applyGeminiChanges } from '@/lib/services/cli/gemini';
+import { initializeNextJsProject as initializeOpenCodeProject, applyChanges as applyOpenCodeChanges } from '@/lib/services/cli/opencode';
+import { getCliSessionId } from '@/lib/services/chat-sessions';
 import { getDefaultModelForCli, normalizeModelId } from '@/lib/constants/cliModels';
+import { isActiveCliId, sanitizeActiveCli } from '@/lib/utils/cliOptions';
 import { streamManager } from '@/lib/services/stream';
 import type { ChatActRequest } from '@/types/backend';
 import { generateProjectId } from '@/lib/utils';
@@ -299,12 +299,17 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       legacyBody['thinking_mode'] === true ||
       legacyBody['thinking_mode'] === 'true';
 
-    const cliPreferenceRaw =
+    const requestedCli =
       coerceString((body as Record<string, unknown>).cliPreference) ??
-      coerceString(legacyBody['cli_preference']) ??
-      project.preferredCli ??
-      'claude';
-    const cliPreference = cliPreferenceRaw.toLowerCase();
+      coerceString(legacyBody['cli_preference']);
+    if (requestedCli && !isActiveCliId(requestedCli.toLowerCase())) {
+      return NextResponse.json(
+        { success: false, error: `Unsupported agent: ${requestedCli}` },
+        { status: 400 },
+      );
+    }
+    // Projects saved with a removed agent run on the default agent
+    const cliPreference = sanitizeActiveCli(requestedCli ?? project.preferredCli);
 
     const selectedModelRaw =
       coerceString(body.selectedModel) ??
@@ -430,15 +435,9 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         const executor =
           cliPreference === 'codex'
             ? initializeCodexProject
-            : cliPreference === 'cursor'
-            ? initializeCursorProject
-            : cliPreference === 'qwen'
-            ? initializeQwenProject
-            : cliPreference === 'glm'
-            ? initializeGLMProject
-            : cliPreference === 'minimax'
-            ? initializeMiniMaxProject
-            : initializeClaudeProject;
+            : cliPreference === 'gemini'
+            ? initializeGeminiProject
+            : initializeOpenCodeProject;
 
         executor(
           project_id,
@@ -454,8 +453,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       const sessionId =
         cliPreference === 'claude'
           ? project.activeClaudeSessionId || undefined
-          : cliPreference === 'cursor'
-          ? project.activeCursorSessionId || undefined
+          : cliPreference === 'gemini' || cliPreference === 'opencode'
+          ? (await getCliSessionId(project_id, cliPreference, selectedModel)) ?? undefined
           : undefined;
 
       if (cliPreference === 'claude') {
@@ -474,15 +473,9 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         const executor =
           cliPreference === 'codex'
             ? applyCodexChanges
-            : cliPreference === 'cursor'
-            ? applyCursorChanges
-            : cliPreference === 'qwen'
-            ? applyQwenChanges
-            : cliPreference === 'glm'
-            ? applyGLMChanges
-            : cliPreference === 'minimax'
-            ? applyMiniMaxChanges
-            : applyClaudeChanges;
+            : cliPreference === 'gemini'
+            ? applyGeminiChanges
+            : applyOpenCodeChanges;
 
         executor(
           project_id,

@@ -1,15 +1,13 @@
 import { CLAUDE_MODEL_DEFINITIONS } from '@/lib/constants/claudeModels';
 import { CODEX_MODEL_DEFINITIONS } from '@/lib/constants/codexModels';
-import { CURSOR_MODEL_DEFINITIONS } from '@/lib/constants/cursorModels';
-import { QWEN_MODEL_DEFINITIONS } from '@/lib/constants/qwenModels';
-import { GLM_MODEL_DEFINITIONS } from '@/lib/constants/glmModels';
-import { MINIMAX_MODEL_DEFINITIONS } from '@/lib/constants/minimaxModels';
+import { GEMINI_MODEL_DEFINITIONS } from '@/lib/constants/geminiModels';
+import { OPENCODE_MODEL_DEFINITIONS } from '@/lib/constants/opencodeModels';
 
 /**
  * Frontend CLI Type Definitions (claude-only variant)
  */
 
-export type CLIType = 'claude' | 'cursor' | 'codex' | 'gemini' | 'qwen' | 'glm' | 'minimax';
+export type CLIType = 'claude' | 'codex' | 'gemini' | 'opencode';
 
 export interface CLIModel {
   id: string;
@@ -46,6 +44,56 @@ export type CLIStatusEntry = {
 
 export type CLIStatus = Record<string, CLIStatusEntry>;
 
+export type AgentAuthStatus = {
+  signedIn: boolean;
+  // Account or providers the agent uses, such as an email address
+  detail?: string;
+  // Why the sign-in status could not be read
+  error?: string;
+};
+
+export type AgentSignInState = 'waiting' | 'succeeded' | 'failed' | 'cancelled';
+
+export type AgentSignIn = {
+  agent: CLIType;
+  state: AgentSignInState;
+  // OpenCode provider being connected
+  provider?: string;
+  // Sign-in page, which the CLIs also open in the browser themselves
+  url?: string;
+  // Code a device sign-in asks for on its page
+  userCode?: string;
+  instructions?: string;
+  // The sign-in page can end with a code to paste back here
+  needsCode?: boolean;
+  error?: string;
+};
+
+export type OpenCodeAuthPrompt = {
+  type: 'text' | 'select';
+  key: string;
+  message: string;
+  placeholder?: string;
+  options?: { label: string; value: string; hint?: string }[];
+  // Shown only when an earlier answer matches
+  when?: { key: string; op: 'eq' | 'neq'; value: string };
+};
+
+export type OpenCodeAuthMethod = {
+  type: 'oauth' | 'api';
+  label: string;
+  prompts?: OpenCodeAuthPrompt[];
+};
+
+export type OpenCodeProvider = {
+  id: string;
+  name: string;
+  connected: boolean;
+  // Listed before the other providers
+  featured: boolean;
+  methods: OpenCodeAuthMethod[];
+};
+
 export interface CLIPreference {
   preferredCli: CLIType;
   fallbackEnabled: boolean;
@@ -76,7 +124,7 @@ export const CLI_OPTIONS: CLIOption[] = [
   {
     id: 'codex',
     name: 'Codex CLI',
-    description: 'OpenAI Codex agent with GPT-5 integration',
+    description: 'OpenAI Codex agent with GPT models',
     icon: '/oai.png',
     available: true,
     configured: true,
@@ -94,83 +142,41 @@ export const CLI_OPTIONS: CLIOption[] = [
     })),
   },
   {
-    id: 'cursor',
-    name: 'Cursor Agent',
-    description: 'Cursor CLI with multi-model router and autonomous tooling',
-    icon: '/cursor.png',
+    id: 'gemini',
+    name: 'Gemini',
+    description: 'Google Gemini agent through the Antigravity CLI',
+    icon: '/gemini.png',
     available: true,
     configured: true,
     enabled: true,
-    color: 'from-slate-500 to-gray-600',
-    brandColor: '#6B7280',
-    downloadUrl: 'https://docs.cursor.com/en/cli/overview',
-    installCommand: 'curl https://cursor.com/install -fsS | bash',
-    features: ['Autonomous agent', 'Multi-model routing', 'Session resume'],
-    models: CURSOR_MODEL_DEFINITIONS.map(({ id, name, description, supportsImages }) => ({
+    color: 'from-blue-400 to-purple-600',
+    brandColor: '#4285F4',
+    downloadUrl: 'https://antigravity.google/docs/getting-started?tab=cli',
+    installCommand: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+    features: ['Autonomous agent', 'Google account sign-in', 'Conversation resume'],
+    models: GEMINI_MODEL_DEFINITIONS.map(({ id, name, description }) => ({
       id,
       name,
       description,
-      supportsImages,
     })),
   },
   {
-    id: 'qwen',
-    name: 'Qwen Coder',
-    description: 'Alibaba Qwen Code agent with sandboxed tooling',
-    icon: '/qwen.png',
+    id: 'opencode',
+    name: 'OpenCode',
+    description: 'Open-source coding agent for models from many providers',
+    icon: '/opencode.svg',
     available: true,
     configured: true,
     enabled: true,
-    color: 'from-emerald-500 to-teal-600',
-    brandColor: '#11A97D',
-    downloadUrl: 'https://github.com/QwenLM/qwen-code',
-    installCommand: 'npm install -g @qwen-code/qwen-code',
-    features: ['Autonomous coding agent', 'Workspace sandboxing', 'Tool approval modes'],
-    models: QWEN_MODEL_DEFINITIONS.map(({ id, name, description, supportsImages }) => ({
+    color: 'from-neutral-800 to-neutral-500',
+    brandColor: '#1F1F1F',
+    downloadUrl: 'https://opencode.ai/docs/',
+    installCommand: 'curl -fsSL https://opencode.ai/v2/install | bash',
+    features: ['Autonomous agent', 'Multi-provider models', 'Session resume'],
+    models: OPENCODE_MODEL_DEFINITIONS.map(({ id, name, description }) => ({
       id,
       name,
       description,
-      supportsImages,
-    })),
-  },
-  {
-    id: 'glm',
-    name: 'GLM CLI',
-    description: 'Zhipu GLM agent running through Claude Code runtime',
-    icon: '/glm.svg',
-    available: true,
-    configured: true,
-    enabled: true,
-    color: 'from-blue-500 to-indigo-600',
-    brandColor: '#1677FF',
-    downloadUrl: 'https://docs.z.ai/devpack/tool/claude',
-    installCommand: 'zai devpack install claude',
-    features: ['Claude-compatible agent runtime', 'GLM 4.6 reasoning'],
-    models: GLM_MODEL_DEFINITIONS.map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-  },
-  {
-    id: 'minimax',
-    name: 'MiniMax CLI',
-    description: 'MiniMax agent running through Claude Code runtime',
-    icon: '/minimax.svg',
-    available: true,
-    configured: true,
-    enabled: true,
-    color: 'from-purple-500 to-fuchsia-600',
-    brandColor: '#FF2E5F',
-    downloadUrl: 'https://platform.minimax.io/docs',
-    installCommand: 'npm install -g @anthropic-ai/claude-code',
-    features: ['Claude-compatible agent runtime', 'MiniMax M3 reasoning', 'Multimodal input'],
-    models: MINIMAX_MODEL_DEFINITIONS.map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
     })),
   },
 ];

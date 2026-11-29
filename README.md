@@ -32,7 +32,7 @@
 
 ## What is Claudable?
 
-Claudable is an open-source Next.js web app builder that combines local AI coding CLI agents (**Claude Code**, **Codex CLI**, **Cursor CLI**, **Qwen Code**, **Z.AI GLM**, and **MiniMax**) with a fast, **Lovable-grade** visual app-building workspace.
+Claudable is an open-source Next.js web app builder that combines local AI coding CLI agents (**Claude Code**, **Codex CLI**, **Gemini** through the **Antigravity CLI**, and **OpenCode**) with a fast, **Lovable-grade** visual app-building workspace.
 
 Describe what you want — *"Build a minimalist habit tracker with weekly analytics"* — and watch Claudable stream code in real time, spin up an instant **Turbopack** live preview, inspect and edit elements visually, checkpoint every turn in Git, verify TypeScript diagnostics in one click, and deploy directly to **Vercel** with **Supabase** and **GitHub**.
 
@@ -52,7 +52,7 @@ Describe what you want — *"Build a minimalist habit tracker with weekly analyt
 - **Git Checkpoints, Inline Diff & Non-Destructive Restore**: Every AI turn automatically saves a Git checkpoint. Inspect unified commit diffs inline inside Version History and restore forward or backward safely without rewriting history.
 - **Multi-Tab Code Editor & `Cmd+P` Quick Search**: Open multiple files with preserved unsaved drafts, full file/folder CRUD, project-wide content search, and syntax highlighting.
 - **One-Click TypeScript Check (`tsc --noEmit`)**: Run type checks right inside the Code view, jump straight to any `file:line:col` diagnostic, or click **Fix with AI** to resolve all errors.
-- **Project Knowledge (`CLAUDABLE.md` / `CLAUDE.md` / `AGENTS.md`)**: Configure per-project custom instructions in Settings → Knowledge or drop a `CLAUDABLE.md` / `CLAUDE.md` / `AGENTS.md` file in your repo—automatically injected across all 6 CLI agents.
+- **Project Knowledge (`CLAUDABLE.md` / `CLAUDE.md` / `AGENTS.md`)**: Configure per-project custom instructions in Settings → Knowledge or drop a `CLAUDABLE.md` / `CLAUDE.md` / `AGENTS.md` file in your repo—automatically injected across all 4 CLI agents.
 - **Project Duplicate / Remix & ZIP Export**: Duplicate any project from the sidebar (preserving Git history and Knowledge while skipping `node_modules`) or export a clean ZIP archive anytime.
 
 ### Engineered for Speed
@@ -70,73 +70,61 @@ Describe what you want — *"Build a minimalist habit tracker with weekly analyt
 
 ![Codex CLI Demo](assets/gif/Claudable_v2_codex_1_1080p.gif)
 
-### Qwen Code Example
-
-![Qwen Code Demo](assets/gif/Claudable_v2_qwen_1_1080p.gif)
-
 ## Supported AI Coding Agents
 
-Claudable supports **6 active AI coding agents** out of the box—switch agents or models per project anytime:
+Claudable supports **4 AI coding agents** out of the box—switch agents or models per project anytime:
 
 | Agent | Featured Models | Notes |
 | --- | --- | --- |
-| **Claude Code** *(Recommended)* | Claude Opus 4.7, Opus 4.6, Sonnet 4.6 *(default)*, Haiku 4.5 | Extended Thinking toggle, multimodal images, token streaming |
-| **Codex CLI** | GPT-5 *(default)*, GPT-4o, GPT-4o Mini, o1 | OpenAI coding agent via ChatGPT subscription or API |
-| **Cursor CLI** | GPT-5 *(default)*, Claude Sonnet 4, Sonnet 4 Thinking | Multi-model Cursor Agent router |
-| **Qwen Code** | Qwen3 Coder Plus *(default)*, Qwen3 Coder Pro, Qwen3 Coder | Apache 2.0 open-source CLI |
-| **Z.AI GLM** | GLM 4.6 | Cost-efficient coding runtime via Claude Code SDK |
-| **MiniMax CLI** | MiniMax M3.1 Flash *(default)*, MiniMax M3 | 1M context, multimodal images, adaptive thinking |
+| **Claude Code** *(Recommended)* | Claude Fable 5.2, Opus 5.5, Sonnet 5.5 *(default)*, Haiku 5.5 | Extended Thinking toggle, multimodal images, token streaming |
+| **Codex CLI** | Codex default *(default, uses your account's model)*, GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna | OpenAI coding agent via ChatGPT subscription or API |
+| **Gemini** | Gemini default *(default, uses your account's model)*, Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Hydrogen | Google's Antigravity CLI with Google account sign-in |
+| **OpenCode** | OpenCode default *(default, uses your OpenCode model)*, GLM-5.4, Qwen4 Max, MiniMax M3.1 Flash | Open-source agent for models from many providers |
+
+After you install an agent, sign in from Claudable: open **Settings → AI Agents** and click **Sign in** on the agent's card, or **Connect** on the OpenCode card. Claudable runs the agent's own sign-in and opens it in your browser. The terminal commands below still work.
 
 ### Claude Code (Recommended)
-**[Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup)** — Anthropic's agentic coding CLI supporting Claude Opus 4.7, Opus 4.6, Sonnet 4.6, and Haiku 4.5.
+**[Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup)** — Anthropic's agentic coding CLI supporting Claude Fable 5.2, Opus 5.5, Sonnet 5.5, and Haiku 5.5.
 - **Pricing**: Included with Claude Pro/Max/Team/Enterprise plans, or Anthropic API key
 - **Installation**:
   ```bash
   npm install -g @anthropic-ai/claude-code
-  claude  # then run /login
   ```
+- **Sign in**: Click **Sign in** on the Claude Code card. If the sign-in page ends with a code, paste it into the card. In a terminal, run `claude auth login`.
 
 ### Codex CLI
-**[Codex CLI](https://github.com/openai/codex)** — OpenAI's coding agent with GPT-5 support.
+**[Codex CLI](https://github.com/openai/codex)** — OpenAI's coding agent with GPT-6.2 Astra, GPT-6.2 Sol, and other GPT models.
 - **Pricing**: Included with ChatGPT Plus/Pro/Business/Edu/Enterprise plans (from $20/month)
 - **Installation**:
   ```bash
   npm install -g @openai/codex
-  codex  # sign in with your ChatGPT account
   ```
+- **Sign in**: Click **Sign in** on the Codex CLI card to sign in with your ChatGPT account. In a terminal, run `codex login`.
 
-### Cursor CLI
-**[Cursor CLI](https://cursor.com/en/cli)** — Multi-model coding agent powered by Cursor Agent.
-- **Pricing**: Free tier available, Pro from $20/month
+### Gemini (Antigravity CLI)
+**[Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli)** — Google's coding agent CLI (`agy`), which replaces Gemini CLI for personal Google accounts. Claudable runs it in headless mode.
+- **Pricing**: Gemini 4 Hydrogen is available on every plan, including free. Gemini 4 Neon and Gemini 4 Carbon need Google AI Pro, Google AI Ultra, or Gemini Enterprise.
 - **Installation**:
   ```bash
-  curl https://cursor.com/install -fsS | bash
-  cursor-agent login
+  curl -fsSL https://antigravity.google/cli/install.sh | bash
   ```
+- **Sign in**: Click **Sign in** on the Gemini card to sign in with your Google account. In a terminal, run `agy` once.
 
-### Qwen Code
-**[Qwen Code](https://github.com/QwenLM/qwen-code)** — Alibaba's open-source CLI for Qwen3 Coder models.
-- **Pricing**: Free and open-source (Apache 2.0)
+### OpenCode
+**[OpenCode](https://opencode.ai/docs/)** — Open-source coding agent that runs models from many providers, including GLM, Qwen, and MiniMax.
+- **Pricing**: The CLI is free. You pay the model provider you connect.
 - **Installation**:
   ```bash
-  npm install -g @qwen-code/qwen-code@latest
-  qwen --version
+  curl -fsSL https://opencode.ai/v2/install | bash
   ```
-
-### Z.AI GLM-4.6
-**[Z.AI GLM-4.6](https://z.ai/subscribe)** — Zhipu AI's coding agent powered by GLM-4.6.
-- **Pricing**: From $3/month (GLM Coding Lite) to $30/month (GLM Coding Max)
-- **Installation**: See [Quick Start Guide](https://docs.z.ai/devpack/quick-start)
-
-### MiniMax CLI
-**[MiniMax](https://platform.minimax.io/)** — Runs MiniMax M3.1 Flash (1M context, adaptive thinking) and MiniMax M3 via the Anthropic-compatible Claude Agent SDK runtime.
-- **Setup**: Set `MINIMAX_API_KEY` in `.env.local` or Global Settings → AI Agents (optional `MINIMAX_REGION=cn_zh` for `api.minimaxi.com`; defaults to global `api.minimax.io`).
+- **Sign in**: Click **Connect** on the OpenCode card, then sign in to a model provider or add its API key. In a terminal, run `opencode auth login`.
+- **Models**: *OpenCode default* uses the model set in your OpenCode configuration. GLM-5.4 runs on the Z.AI Coding Plan provider, Qwen4 Max on the Alibaba provider, and MiniMax M3.1 Flash on the MiniMax provider, so connect the provider before you pick its model.
 
 ## Prerequisites
 
 - **Node.js 20+** (`npm >= 10`)
 - **Git**
-- At least one supported AI CLI agent installed and authenticated (e.g. Claude Code, Codex CLI, Cursor CLI, Qwen Code, Z.AI GLM, or MiniMax API key)
+- At least one supported AI CLI agent installed (Claude Code, Codex CLI, Antigravity CLI for Gemini, or OpenCode). You can sign in to it from **Settings → AI Agents**.
 
 ## Quick Start
 
@@ -214,6 +202,7 @@ npm run check-cli        # Verify installed Claude CLI environment
   ```bash
   npm run prisma:reset
   ```
+- **Upgrading from a version with Cursor, Qwen, GLM, or MiniMax**: Projects and the default agent saved with one of these agents switch to Claude Code. GLM, Qwen, and MiniMax models now run through OpenCode. API keys saved for GLM or MiniMax stay in `data/global-settings.json` but are no longer used, so connect those providers with **Connect** on the OpenCode card in **Settings → AI Agents** instead. If `npm run prisma:push` warns that it will drop the `active_cursor_session_id` column, run `npx prisma db push --accept-data-loss`; that column only stored Cursor session IDs.
 - **Port already in use**: Claudable automatically detects free ports on startup; check `.env` / `.env.local` for assigned ports.
 - **Disable Turbopack for a project preview**: Set `CLAUDABLE_DISABLE_TURBOPACK=1` in your environment if a custom Next.js plugin requires webpack dev mode.
 - **Claude Code permission issues (Windows / WSL)**: Do not run Claude Code as `root` or with `sudo`. Ensure directory ownership belongs to your user:

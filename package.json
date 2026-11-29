@@ -1,7 +1,7 @@
 {
   "name": "claudable",
   "version": "2.2.0",
-  "description": "AI-Powered Web App Builder - Build apps with natural language using Claude Code, Cursor, and more",
+  "description": "AI-Powered Web App Builder - Build apps with natural language using Claude Code, Codex, Gemini, and OpenCode",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -28,7 +28,7 @@
     "postinstall": "npm run ensure:env"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.2.68",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.332",
     "@prisma/client": "^6.1.0",
     "dotenv": "^16.4.5",
     "framer-motion": "^11.11.17",
@@ -65,7 +65,9 @@
   "keywords": [
     "ai",
     "claude",
-    "cursor",
+    "codex",
+    "gemini",
+    "opencode",
     "app-builder",
     "nextjs",
     "code-generation",

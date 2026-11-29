@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { getDefaultModelForCli, normalizeModelId } from '@/lib/constants/cliModels';
+import { sanitizeActiveCli } from '@/lib/utils/cliOptions';
 
 const DATA_DIR = process.env.SETTINGS_DIR || path.join(process.cwd(), 'data');
 const SETTINGS_FILE = path.join(DATA_DIR, 'global-settings.json');
@@ -21,17 +22,11 @@ const DEFAULT_SETTINGS: GlobalSettings = {
     codex: {
       model: getDefaultModelForCli('codex'),
     },
-    cursor: {
-      model: getDefaultModelForCli('cursor'),
+    gemini: {
+      model: getDefaultModelForCli('gemini'),
     },
-    qwen: {
-      model: getDefaultModelForCli('qwen'),
-    },
-    glm: {
-      model: getDefaultModelForCli('glm'),
-    },
-    minimax: {
-      model: getDefaultModelForCli('minimax'),
+    opencode: {
+      model: getDefaultModelForCli('opencode'),
     },
   },
 };
@@ -78,7 +73,8 @@ export async function loadGlobalSettings(): Promise<GlobalSettings> {
   const existing = await readSettingsFile();
   if (existing) {
     const merged: GlobalSettings = {
-      default_cli: existing.default_cli ?? DEFAULT_SETTINGS.default_cli,
+      // A default saved for a removed agent falls back to the default agent
+      default_cli: sanitizeActiveCli(existing.default_cli),
       cli_settings: {
         ...DEFAULT_SETTINGS.cli_settings,
         ...(existing.cli_settings ?? {}),
@@ -117,7 +113,7 @@ export async function updateGlobalSettings(partial: Partial<GlobalSettings>): Pr
   const cliSettings = normalizeCliSettings(partial.cli_settings);
 
   const next: GlobalSettings = {
-    default_cli: partial.default_cli ?? current.default_cli,
+    default_cli: sanitizeActiveCli(partial.default_cli ?? current.default_cli),
     cli_settings: { ...current.cli_settings },
   };
 
