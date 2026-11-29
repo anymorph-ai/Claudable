@@ -44,6 +44,56 @@ export type CLIStatusEntry = {
 
 export type CLIStatus = Record<string, CLIStatusEntry>;
 
+export type AgentAuthStatus = {
+  signedIn: boolean;
+  // Account or providers the agent uses, such as an email address
+  detail?: string;
+  // Why the sign-in status could not be read
+  error?: string;
+};
+
+export type AgentSignInState = 'waiting' | 'succeeded' | 'failed' | 'cancelled';
+
+export type AgentSignIn = {
+  agent: CLIType;
+  state: AgentSignInState;
+  // OpenCode provider being connected
+  provider?: string;
+  // Sign-in page, which the CLIs also open in the browser themselves
+  url?: string;
+  // Code a device sign-in asks for on its page
+  userCode?: string;
+  instructions?: string;
+  // The sign-in page can end with a code to paste back here
+  needsCode?: boolean;
+  error?: string;
+};
+
+export type OpenCodeAuthPrompt = {
+  type: 'text' | 'select';
+  key: string;
+  message: string;
+  placeholder?: string;
+  options?: { label: string; value: string; hint?: string }[];
+  // Shown only when an earlier answer matches
+  when?: { key: string; op: 'eq' | 'neq'; value: string };
+};
+
+export type OpenCodeAuthMethod = {
+  type: 'oauth' | 'api';
+  label: string;
+  prompts?: OpenCodeAuthPrompt[];
+};
+
+export type OpenCodeProvider = {
+  id: string;
+  name: string;
+  connected: boolean;
+  // Listed before the other providers
+  featured: boolean;
+  methods: OpenCodeAuthMethod[];
+};
+
 export interface CLIPreference {
   preferredCli: CLIType;
   fallbackEnabled: boolean;
