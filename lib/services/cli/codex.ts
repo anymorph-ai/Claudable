@@ -6,7 +6,7 @@ import { spawn } from 'child_process';
 import readline from 'node:readline';
 import path from 'path';
 import fs from 'fs/promises';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import type { Message } from '@/types/backend';
 import type { RealtimeMessage } from '@/types';
 import { streamManager } from '@/lib/services/stream';
@@ -347,7 +347,7 @@ async function persistMessage(
 }
 
 const encodeHash = (value: string): string =>
-  Buffer.from(value, 'utf-8').toString('base64');
+  createHash('sha256').update(value).digest('hex');
 
 async function dispatchToolMessage(
   projectId: string,
@@ -545,8 +545,8 @@ async function executeCodex(
     '--cd',
     repoPath,
     ...codexConfigArgs,
-    '--model',
-    normalizedModel,
+    // Without --model, Codex uses the model configured for the signed-in account
+    ...(normalizedModel === CODEX_DEFAULT_MODEL ? [] : ['--model', normalizedModel]),
     promptWithContext,
   ];
 
@@ -560,7 +560,8 @@ async function executeCodex(
   const child = spawn(CODEX_EXECUTABLE, codexArgs, {
     cwd: repoPath,
     env: CODEX_ENV(),
-    stdio: ['pipe', 'pipe', 'pipe'],
+    // codex exec waits for extra prompt input while stdin is an open pipe
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
 
   const runHandle = activeRunRegistry.register(
@@ -1053,7 +1054,6 @@ async function executeCodex(
     runHandle.unregister();
     rl.close();
     if (!child.killed) {
-      child.stdin?.end();
       child.kill();
     }
   }
