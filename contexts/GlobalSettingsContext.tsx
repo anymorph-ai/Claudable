@@ -7,7 +7,6 @@ export type GlobalAISettings = {
   cli_settings: {
     [key: string]: {
       model?: string;
-      apiKey?: string;
       [key: string]: unknown;
     };
   };
@@ -24,9 +23,8 @@ const defaultSettings: GlobalAISettings = {
   cli_settings: {
     claude: { model: getDefaultModelForCli('claude') },
     codex: { model: getDefaultModelForCli('codex') },
-    qwen: { model: getDefaultModelForCli('qwen') },
-    glm: { model: getDefaultModelForCli('glm') },
-    minimax: { model: getDefaultModelForCli('minimax') },
+    gemini: { model: getDefaultModelForCli('gemini') },
+    opencode: { model: getDefaultModelForCli('opencode') },
   },
 };
 

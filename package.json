@@ -1,7 +1,7 @@
 {
   "name": "claudable",
   "version": "2.2.0",
-  "description": "AI-Powered Web App Builder - Build apps with natural language using Claude Code, Cursor, and more",
+  "description": "AI-Powered Web App Builder - Build apps with natural language using Claude Code, Codex, Gemini, and OpenCode",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -65,7 +65,9 @@
   "keywords": [
     "ai",
     "claude",
-    "cursor",
+    "codex",
+    "gemini",
+    "opencode",
     "app-builder",
     "nextjs",
     "code-generation",

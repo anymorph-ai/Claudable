@@ -141,6 +141,9 @@ const TOOL_NAME_ACTION_MAP: Record<string, ToolAction> = {
   update_file: 'Edited',
   apply_patch: 'Edited',
   patch_file: 'Edited',
+  replace_file_content: 'Edited',
+  multi_replace_file_content: 'Edited',
+  sed_file: 'Edited',
   remove_file: 'Deleted',
   delete_file: 'Deleted',
   delete: 'Deleted',
@@ -157,6 +160,7 @@ const TOOL_NAME_ACTION_MAP: Record<string, ToolAction> = {
   run_bash: 'Executed',
   shell: 'Executed',
   todo_write: 'Generated',
+  todowrite: 'Generated',
   todo: 'Generated',
   plan_write: 'Generated',
 };

@@ -33,10 +33,9 @@ model Project {
 
   // AI Session Management
   activeClaudeSessionId String? @map("active_claude_session_id")
-  activeCursorSessionId String? @map("active_cursor_session_id")
 
   // CLI Preferences
-  preferredCli  String? @map("preferred_cli") // claude, cursor, codex, gemini, qwen
+  preferredCli  String? @map("preferred_cli") // claude, codex, gemini, opencode
   selectedModel String? @map("selected_model") // model id for preferredCli, see lib/constants/*Models.ts
   fallbackEnabled Boolean @default(false) @map("fallback_enabled")
 
@@ -86,7 +85,7 @@ model Message {
   commitSha String? @map("commit_sha")
 
   // CLI source
-  cliSource String? @map("cli_source") // claude, cursor, etc.
+  cliSource String? @map("cli_source") // claude, codex, gemini, opencode
 
   // Request ID for client-server message matching
   requestId String? @map("request_id")
@@ -113,7 +112,7 @@ model Session {
 
   // Session info
   sessionType String   @map("session_type") // chat, code_gen, error_fix
-  cliType     String   @map("cli_type") // claude, cursor, codex, gemini, qwen
+  cliType     String   @map("cli_type") // claude, codex, gemini, opencode
   sessionId   String   @map("session_id") // Actual CLI session ID
   modelName   String?  @map("model_name")
 

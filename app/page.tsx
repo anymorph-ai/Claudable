@@ -2,7 +2,6 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
-import CreateProjectModal from '@/components/modals/CreateProjectModal';
 import DeleteProjectModal from '@/components/modals/DeleteProjectModal';
 import GlobalSettings from '@/components/settings/GlobalSettings';
 import { useGlobalSettings } from '@/contexts/GlobalSettingsContext';
@@ -1146,7 +1145,7 @@ export default function HomePage() {
                                 : 'text-gray-800 hover:text-black hover:bg-gray-100 '
                             }`}
                           >
-                            <span className="text-sm font-medium">{model.name}</span>
+                            <span className="text-sm font-medium whitespace-nowrap">{model.name}</span>
                           </button>
                         ))}
                     </div>

@@ -93,7 +93,6 @@ export default function ChatInput({
   const promptHistoryRef = useRef<string[]>([]);
   const historyIndexRef = useRef<number>(-1);
   const draftBeforeHistoryRef = useRef<string>('');
-  const supportsImageUpload = preferredCli !== 'cursor' && preferredCli !== 'qwen' && preferredCli !== 'glm';
   const showThinkingToggle = preferredCli === 'claude' && typeof onThinkingModeChange === 'function';
 
   const modelOptionsForCli = useMemo(
@@ -244,12 +243,6 @@ export default function ChatInput({
       return;
     }
 
-    if (!supportsImageUpload) {
-      console.error('❌ Current CLI does not support image upload:', preferredCli);
-      alert(`Only Claude CLI supports image uploads.\nCurrent CLI: ${preferredCli}\nSwitch to Claude CLI.`);
-      return;
-    }
-
     console.log('📸 Starting image upload process:', {
       projectId,
       cli: preferredCli,
@@ -322,7 +315,7 @@ export default function ChatInput({
         fileInputRef.current.value = '';
       }
     }
-  }, [projectId, supportsImageUpload, preferredCli]);
+  }, [projectId, preferredCli]);
 
   useEffect(() => {
     adjustTextareaHeight();
@@ -331,7 +324,7 @@ export default function ChatInput({
   // Handle clipboard paste for images
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
-      if (!projectId || !supportsImageUpload) return;
+      if (!projectId) return;
       
       const items = e.clipboardData?.items;
       if (!items) return;
@@ -374,16 +367,16 @@ export default function ChatInput({
     return () => {
       document.removeEventListener('paste', handlePaste);
     };
-  }, [projectId, supportsImageUpload, handleFiles]);
+  }, [projectId, handleFiles]);
 
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    console.log('📸 Drag enter event triggered:', { projectId, supportsImageUpload });
-    if (projectId && supportsImageUpload) {
+    console.log('📸 Drag enter event triggered:', { projectId });
+    if (projectId) {
       setIsDragOver(true);
     } else {
-      console.log('📸 Drag enter ignored: missing projectId or unsupported CLI');
+      console.log('📸 Drag enter ignored: missing projectId');
     }
   };
 
@@ -398,7 +391,7 @@ export default function ChatInput({
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (projectId && supportsImageUpload) {
+    if (projectId) {
       e.dataTransfer.dropEffect = 'copy';
     } else {
       e.dataTransfer.dropEffect = 'none';
@@ -414,7 +407,6 @@ export default function ChatInput({
       hasFiles: !!e.dataTransfer.files,
       fileCount: e.dataTransfer.files?.length || 0,
       projectId,
-      supportsImageUpload,
       files: Array.from(e.dataTransfer.files || []).map(f => ({
         name: f.name,
         size: f.size,
@@ -422,8 +414,8 @@ export default function ChatInput({
       }))
     });
 
-    if (!projectId || !supportsImageUpload) {
-      console.log('📸 Drop event blocked: missing projectId or unsupported CLI');
+    if (!projectId) {
+      console.log('📸 Drop event blocked: missing projectId');
       return;
     }
 
@@ -466,50 +458,34 @@ export default function ChatInput({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             {projectId && (
-              (!supportsImageUpload) ? (
-                <div
-                  className="flex items-center justify-center w-8 h-8 text-gray-300 cursor-not-allowed opacity-50 rounded-full"
-                  title={
-                    preferredCli === 'qwen'
-                      ? 'Qwen Coder does not support image input. Please use Claude CLI.'
-                      : preferredCli === 'cursor'
-                      ? 'Cursor CLI does not support image input. Please use Claude CLI.'
-                      : 'GLM CLI supports text only. Please use Claude CLI.'
+              <div
+                className="flex items-center justify-center w-8 h-8 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Upload images"
+                onClick={() => {
+                  console.log('📸 Upload button clicked:', {
+                    projectId,
+                    isUploading,
+                    disabled
+                  });
+                  if (fileInputRef.current) {
+                    console.log('📸 Triggering file input click');
+                    fileInputRef.current.click();
+                  } else {
+                    console.error('📸 fileInputRef is null');
                   }
-                >
-                  <ImageIcon className="h-4 w-4" />
-                </div>
-              ) : (
-                <div
-                  className="flex items-center justify-center w-8 h-8 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  title="Upload images"
-                  onClick={() => {
-                    console.log('📸 Upload button clicked:', {
-                      projectId,
-                      supportsImageUpload,
-                      isUploading,
-                      disabled
-                    });
-                    if (fileInputRef.current) {
-                      console.log('📸 Triggering file input click');
-                      fileInputRef.current.click();
-                    } else {
-                      console.error('📸 fileInputRef is null');
-                    }
-                  }}
-                >
-                  <ImageIcon className="h-4 w-4" />
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={handleImageUpload}
-                    disabled={isUploading || disabled}
-                    className="hidden"
-                  />
-                </div>
-              )
+                }}
+              >
+                <ImageIcon className="h-4 w-4" />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleImageUpload}
+                  disabled={isUploading || disabled}
+                  className="hidden"
+                />
+              </div>
             )}
           </div>
 
@@ -594,7 +570,7 @@ export default function ChatInput({
             disabled={isUploading || isSubmitting}
             style={{ minHeight: '60px' }}
           />
-          {isDragOver && projectId && supportsImageUpload && (
+          {isDragOver && projectId && (
             <div className="pointer-events-none absolute inset-0 bg-blue-50/90 rounded-md flex items-center justify-center z-10 border-2 border-dashed border-blue-500">
               <div className="text-center">
                 <div className="text-2xl mb-2">📸</div>
