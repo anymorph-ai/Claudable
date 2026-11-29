@@ -1,19 +1,31 @@
 "use client";
 import { useEffect, useState, useRef, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
-import CreateProjectModal from '@/components/modals/CreateProjectModal';
-import DeleteProjectModal from '@/components/modals/DeleteProjectModal';
 import GlobalSettings from '@/components/settings/GlobalSettings';
 import { useGlobalSettings } from '@/contexts/GlobalSettingsContext';
 import { getDefaultModelForCli, getModelDisplayName } from '@/lib/constants/cliModels';
 import Image from 'next/image';
-import { Image as ImageIcon } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowUp,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Copy,
+  ImagePlus,
+  Loader2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  Settings,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { Project as ProjectSummary } from '@/types/project';
 import { fetchCliStatusSnapshot, createCliStatusFallback } from '@/hooks/useCLI';
 import type { CLIStatus } from '@/types/cli';
 import {
-  ACTIVE_CLI_BRAND_COLORS,
   ACTIVE_CLI_MODEL_OPTIONS,
   ACTIVE_CLI_OPTIONS,
   ACTIVE_CLI_OPTIONS_MAP,
@@ -28,16 +40,45 @@ const fetchAPI = globalThis.fetch || fetch;
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
-// Define assistant brand colors
 const ASSISTANT_OPTIONS = ACTIVE_CLI_OPTIONS.map(({ id, name, icon }) => ({
   id,
   name,
   icon,
 }));
 
-const assistantBrandColors = ACTIVE_CLI_BRAND_COLORS;
-
 const MODEL_OPTIONS_BY_ASSISTANT = ACTIVE_CLI_MODEL_OPTIONS;
+
+const SIDEBAR_STORAGE_KEY = 'claudable:sidebar-open';
+
+// Warm coral glow rising from the bottom of the home stage
+const HERO_GLOW = [
+  'radial-gradient(70% 60% at 50% 100%, rgba(222, 115, 86, 0.26) 0%, rgba(222, 115, 86, 0.1) 45%, rgba(222, 115, 86, 0) 72%)',
+  'radial-gradient(45% 45% at 15% 100%, rgba(239, 176, 154, 0.3) 0%, rgba(239, 176, 154, 0) 70%)',
+  'radial-gradient(45% 45% at 85% 100%, rgba(246, 208, 194, 0.45) 0%, rgba(246, 208, 194, 0) 70%)',
+].join(', ');
+
+const EXAMPLE_PROMPTS = [
+  {
+    text: 'Landing Page',
+    prompt: 'Design a modern, elegant, and visually stunning landing page for claudable with a clean, minimalistic aesthetic and a strong focus on user experience and conversion. Use a harmonious color palette, smooth gradients, soft shadows, and subtle animations to create a premium feel. Include a bold hero section with a clear headline and CTA, feature highlights with simple icons, social proof like testimonials or logos, and a final call-to-action at the bottom. Use large, impactful typography, balanced white space, and a responsive grid-based layout for a polished, pixel-perfect design optimized for both desktop and mobile.'
+  },
+  {
+    text: 'Gaming Platform',
+    prompt: 'Design a modern, clean, and visually engaging game platform UI for Lunaris Play, focusing on simplicity, usability, and an immersive user experience. Use a minimalistic yet dynamic aesthetic with smooth gradients, soft shadows, and subtle animations to create a premium, gamer-friendly vibe. Include a hero section highlighting trending and featured games, a game catalog grid with attractive thumbnails, quick-access filter and search options, and a user dashboard for profile, achievements, and recent activity. Typography should be bold yet clean, the layout responsive and intuitive, and the overall design polished, pixel-perfect, and optimized for both desktop and mobile.'
+  },
+  {
+    text: 'Onboarding Portal',
+    prompt: 'Design a modern, intuitive, and visually appealing onboarding portal for new users, focusing on simplicity, clarity, and a smooth step-by-step experience. Use a clean layout with soft gradients, subtle shadows, and minimalistic icons to guide users through the process. Include a welcome hero section, an interactive progress tracker, and easy-to-follow forms. Typography should be bold yet friendly, and the overall design must feel welcoming, polished, and optimized for both desktop and mobile.'
+  },
+  {
+    text: 'Networking App',
+    prompt: 'Design a sleek, modern, and user-friendly networking app interface for professionals to connect, chat, and collaborate. Use a vibrant yet minimal aesthetic with smooth animations, clean typography, and an elegant color palette to create an engaging social experience. Include a profile showcase, smart connection recommendations, real-time messaging, and a personalized activity feed. The layout should be intuitive, responsive, and optimized for seamless interaction across devices.'
+  },
+  {
+    text: 'Room Visualizer',
+    prompt: 'Design a modern, immersive, and highly interactive room visualizer platform where users can preview furniture and decor in a 3D virtual environment. Use a clean, minimal design with elegant gradients, realistic visuals, and smooth transitions for a premium feel. Include a drag-and-drop furniture catalog, real-time 3D previews, color and style customization tools, and an intuitive save-and-share feature. Ensure the interface feels intuitive, responsive, and optimized for desktop and mobile experiences.'
+  }
+];
 
 export default function HomePage() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -84,10 +125,25 @@ export default function HomePage() {
   const [selectedAssistant, setSelectedAssistant] = useState<ActiveCliId>(DEFAULT_ASSISTANT);
   const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL);
   const [usingGlobalDefaults, setUsingGlobalDefaults] = useState(true);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [cliStatus, setCLIStatus] = useState<CLIStatus>({});
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const selectedAssistantOption = ACTIVE_CLI_OPTIONS_MAP[selectedAssistant];
+
+  // Restore the sidebar preference; small screens start collapsed
+  useEffect(() => {
+    const storedPreference = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (storedPreference !== null) {
+      setSidebarOpen(storedPreference === 'true');
+    } else if (window.innerWidth < 1024) {
+      setSidebarOpen(false);
+    }
+  }, []);
+
+  const toggleSidebar = (open: boolean) => {
+    setSidebarOpen(open);
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(open));
+  };
   
   // Get available models based on current assistant
   const availableModels = MODEL_OPTIONS_BY_ASSISTANT[selectedAssistant] || [];
@@ -163,8 +219,17 @@ export default function HomePage() {
   const router = useRouter();
   const prefetchTimers = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
   const assistantDropdownRef = useRef<HTMLDivElement>(null);
   const modelDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Grow the prompt box with its content up to the max height
+  useEffect(() => {
+    const textarea = promptRef.current;
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 240)}px`;
+  }, [prompt]);
 
   // Check CLI installation status
   useEffect(() => {
@@ -692,145 +757,103 @@ export default function HomePage() {
 
 
   return (
-    <div className="flex h-screen relative overflow-hidden bg-white ">
-      {/* Radial gradient background from bottom center */}
-      <div className="absolute inset-0">
-        <div className="absolute inset-0 bg-white " />
-        <div 
-          className="absolute inset-0 hidden transition-all duration-1000 ease-in-out"
-          style={{
-            background: `radial-gradient(circle at 50% 100%, 
-              ${(assistantBrandColors[selectedAssistant] || assistantBrandColors.claude)}66 0%, 
-              ${(assistantBrandColors[selectedAssistant] || assistantBrandColors.claude)}4D 25%, 
-              ${(assistantBrandColors[selectedAssistant] || assistantBrandColors.claude)}33 50%, 
-              transparent 70%)`
-          }}
-        />
-        {/* Light mode gradient - subtle */}
-        <div 
-          className="absolute inset-0 block transition-all duration-1000 ease-in-out"
-          style={{
-            background: `radial-gradient(circle at 50% 100%, 
-              ${(assistantBrandColors[selectedAssistant] || assistantBrandColors.claude)}40 0%, 
-              ${(assistantBrandColors[selectedAssistant] || assistantBrandColors.claude)}26 25%, 
-              transparent 50%)`
-          }}
-        />
-      </div>
-      
-      {/* Content wrapper */}
-      <div className="relative z-10 flex h-full w-full">
-        {/* Thin sidebar bar when closed */}
-        <div className={`${sidebarOpen ? 'w-0' : 'w-12'} fixed inset-y-0 left-0 z-40 bg-transparent border-r border-gray-200/20 transition-all duration-300 flex flex-col`}>
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="w-full h-12 flex items-center justify-center text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors"
-            title="Open sidebar"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M3 12h18M3 6h18M3 18h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          </button>
-          
-          {/* Settings button when sidebar is closed */}
-          <div className="mt-auto mb-2">
-            <button
-              onClick={() => setShowGlobalSettings(true)}
-              className="w-full h-12 flex items-center justify-center text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors"
-              title="Settings"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-        
-        {/* Sidebar - Overlay style */}
-        <div className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-40 w-64 bg-white/95 backdrop-blur-2xl border-r border-gray-200 transition-transform duration-300`}>
-        <div className="flex flex-col h-full">
-          {/* History header with close button */}
-          <div className="p-3 border-b border-gray-200 ">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 px-2 py-1">
-                <h2 className="text-gray-900 font-medium text-lg">History</h2>
+    <div className="flex h-screen overflow-hidden bg-gray-50 text-gray-900">
+      {sidebarOpen ? (
+        <>
+          {/* Backdrop when the sidebar overlays the page on small screens */}
+          <div
+            className="fixed inset-0 z-30 bg-gray-900/20 lg:hidden"
+            onClick={() => toggleSidebar(false)}
+            aria-hidden="true"
+          />
+          <aside className="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-gray-200 bg-gray-50 lg:static lg:z-auto">
+            <div className="flex h-14 items-center justify-between pl-4 pr-2">
+              <div className="flex items-center gap-2">
+                <Image src="/Claudable_Icon.png" alt="" width={24} height={24} className="h-6 w-6 rounded-md" />
+                <span className="font-display text-[17px] font-extrabold tracking-tight text-gray-900">Claudable</span>
               </div>
               <button
-                onClick={() => setSidebarOpen(false)}
-                className="p-1 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded transition-colors"
-                title="Close sidebar"
+                type="button"
+                onClick={() => toggleSidebar(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-200/70 hover:text-gray-900"
+                title="Collapse sidebar"
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
+                <PanelLeftClose className="h-4 w-4" />
               </button>
             </div>
-          </div>
-          
-          <div className="flex-1 overflow-y-auto p-2">
-            <div className="space-y-1">
+
+            <div className="flex items-center justify-between px-4 pb-1.5 pt-3">
+              <span className="text-xs font-medium text-gray-500">Projects</span>
+              {projects.length > 0 && (
+                <span className="text-xs tabular-nums text-gray-400">{projects.length}</span>
+              )}
+            </div>
+
+            <nav className="custom-scrollbar flex-1 overflow-y-auto px-2 pb-2">
               {projects.length === 0 ? (
-                <div className="text-center py-8">
-                  <p className="text-gray-500 text-sm">No conversations yet</p>
-                </div>
+                <p className="px-2 py-8 text-center text-sm text-gray-500">No projects yet</p>
               ) : (
-                projects.map((project) => {
-                  const projectCli = sanitizeAssistant(project.preferredCli);
-                  const projectColor = assistantBrandColors[projectCli] || assistantBrandColors[DEFAULT_ASSISTANT];
-                  return (
-                    <div 
-                      key={project.id}
-                      className="p-2 px-3 rounded-lg transition-all group"
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = `${projectColor}15`;
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = 'transparent';
-                    }}
-                  >
-                    {editingProject?.id === project.id ? (
-                      // Edit mode
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const formData = new FormData(e.target as HTMLFormElement);
-                          const newName = formData.get('name') as string;
-                          if (newName.trim()) {
-                            updateProject(project.id, newName.trim());
-                          }
-                        }}
-                        className="space-y-2"
-                      >
-                        <input
-                          name="name"
-                          defaultValue={project.name}
-                          className="w-full px-2 py-1 text-sm bg-white border border-gray-300 rounded text-gray-900 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                          autoFocus
-                          onBlur={() => setEditingProject(null)}
-                        />
-                        <div className="flex gap-1">
-                          <button
-                            type="submit"
-                            onMouseDown={(e) => e.preventDefault()}
-                            className="px-2 py-1 text-xs bg-orange-500 text-white rounded hover:bg-orange-600 transition-colors"
+                <ul className="space-y-0.5">
+                  {projects.map((project) => {
+                    const projectCli = sanitizeAssistant(project.preferredCli);
+                    const projectIcon = ACTIVE_CLI_OPTIONS_MAP[projectCli]?.icon ?? '/claude.png';
+                    const projectModel = getModelDisplayName(
+                      projectCli,
+                      normalizeModelForAssistant(projectCli, project.selectedModel)
+                    );
+
+                    if (editingProject?.id === project.id) {
+                      return (
+                        <li key={project.id}>
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const formData = new FormData(e.target as HTMLFormElement);
+                              const newName = formData.get('name') as string;
+                              if (newName.trim()) {
+                                updateProject(project.id, newName.trim());
+                              }
+                            }}
+                            className="rounded-lg bg-white p-2 shadow-sm ring-1 ring-gray-200"
                           >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingProject(null)}
-                            className="px-2 py-1 text-xs bg-gray-500 text-white rounded hover:bg-gray-600 transition-colors"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </form>
-                    ) : (
-                      // View mode
-                      <div className="flex items-center justify-between gap-2">
-                        <div 
-                          className="flex-1 cursor-pointer min-w-0"
+                            <input
+                              name="name"
+                              defaultValue={project.name}
+                              className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                              autoFocus
+                              onFocus={(e) => e.currentTarget.select()}
+                              onBlur={() => setEditingProject(null)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  setEditingProject(null);
+                                }
+                              }}
+                            />
+                            <div className="mt-2 flex justify-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setEditingProject(null)}
+                                className="rounded-md px-2 py-1 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                onMouseDown={(e) => e.preventDefault()}
+                                className="rounded-md bg-gray-900 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-gray-700"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </form>
+                        </li>
+                      );
+                    }
+
+                    return (
+                      <li key={project.id} className="group relative">
+                        <button
+                          type="button"
                           onClick={() => {
                             // Pass current model selection when navigating from sidebar
                             const params = new URLSearchParams();
@@ -838,178 +861,149 @@ export default function HomePage() {
                             if (selectedModel) params.set('model', selectedModel);
                             router.push(`/${project.id}/chat${params.toString() ? '?' + params.toString() : ''}`);
                           }}
+                          title={`${project.name}\n${formatCliInfo(projectCli, project.selectedModel ?? undefined)}`}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-gray-200/60"
                         >
-                          <h3 
-                            className="text-gray-900 text-sm transition-colors truncate"
-                            style={{
-                              '--hover-color': projectColor || '#DE7356'
-                            } as React.CSSProperties}
-                          >
-                            <span 
-                              className="group-hover:text-[var(--hover-color)]"
-                              style={{
-                                transition: 'color 0.2s'
-                              }}
-                            >
-                              {project.name.length > 28 
-                                ? `${project.name.substring(0, 28)}...` 
-                                : project.name
-                              }
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white">
+                            <Image src={projectIcon} alt="" width={16} height={16} className="h-4 w-4 object-contain" />
+                          </span>
+                          <span className="min-w-0 flex-1 group-focus-within:pr-20 group-hover:pr-20">
+                            <span className="block truncate text-[13px] font-medium text-gray-800">{project.name}</span>
+                            <span className="block truncate text-xs text-gray-500">
+                              {formatTime(project.lastMessageAt || project.createdAt)} · {projectModel}
                             </span>
-                          </h3>
-                          <div className="flex items-center gap-2 mt-1">
-                            <div className="text-gray-500 text-xs">
-                              {formatTime(project.lastMessageAt || project.createdAt)}
-                            </div>
-                            {project.preferredCli && (
-                              <div className="flex items-center gap-1">
-                                <span className="text-gray-400 text-xs">•</span>
-                                <span
-                                  className="text-xs transition-colors"
-                                  style={{
-                                    color: (projectColor || '#6B7280') + 'CC'
-                                  }}
-                                >
-                                  {formatCliInfo(projectCli, project.selectedModel ?? undefined)}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                          </span>
+                        </button>
+                        <div className="absolute right-1.5 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-md bg-gray-100 p-0.5 shadow-sm ring-1 ring-gray-200 group-focus-within:flex group-hover:flex">
                           <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              duplicateProject(project);
-                            }}
-                            className="p-1 text-gray-400 hover:text-gray-700 transition-colors"
+                            type="button"
+                            onClick={() => duplicateProject(project)}
+                            className="flex h-6 w-6 items-center justify-center rounded text-gray-500 transition-colors hover:bg-white hover:text-gray-900"
                             title="Duplicate / Remix project"
                           >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                            </svg>
+                            <Copy className="h-3.5 w-3.5" />
                           </button>
                           <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingProject(project);
-                            }}
-                            className="p-1 text-gray-400 hover:text-orange-500 transition-colors"
+                            type="button"
+                            onClick={() => setEditingProject(project)}
+                            className="flex h-6 w-6 items-center justify-center rounded text-gray-500 transition-colors hover:bg-white hover:text-gray-900"
                             title="Edit project name"
                           >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
                           <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openDeleteModal(project);
-                            }}
-                            className="p-1 text-gray-400 hover:text-red-500 transition-colors"
+                            type="button"
+                            onClick={() => openDeleteModal(project)}
+                            className="flex h-6 w-6 items-center justify-center rounded text-gray-500 transition-colors hover:bg-white hover:text-red-600"
                             title="Delete project"
                           >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                      </div>
-                    )}
-                    </div>
-                  );
-                })
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
+            </nav>
+
+            <div className="border-t border-gray-200 p-2">
+              <button
+                type="button"
+                onClick={() => setShowGlobalSettings(true)}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-200/60 hover:text-gray-900"
+              >
+                <Settings className="h-4 w-4 text-gray-500" />
+                Settings
+              </button>
             </div>
-          </div>
-          
-          <div className="p-2 border-t border-gray-200 ">
-            <button 
-              onClick={() => setShowGlobalSettings(true)}
-              className="w-full flex items-center gap-2 p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-all text-sm"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-              Settings
-            </button>
-          </div>
-        </div>
-      </div>
-      
-      {/* Main Content - Not affected by sidebar */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <div className="flex-1 flex items-center justify-center p-8">
-          <div className="w-full max-w-4xl">
-            <div className="text-center mb-12">
-              <div className="flex justify-center mb-6">
-                <h1 
-                  className="font-extrabold tracking-tight select-none transition-colors duration-1000 ease-in-out"
-                  style={{
-                    fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-                    color: (assistantBrandColors[selectedAssistant] || assistantBrandColors.claude),
-                    letterSpacing: '-0.06em',
-                    fontWeight: 800,
-                    fontSize: '72px',
-                    lineHeight: '72px'
-                  }}
+          </aside>
+        </>
+      ) : (
+        <aside className="flex w-[60px] shrink-0 flex-col items-center gap-1 border-r border-gray-200 bg-gray-50 py-3">
+          <Image src="/Claudable_Icon.png" alt="Claudable" width={24} height={24} className="mb-2 h-6 w-6 rounded-md" />
+          <button
+            type="button"
+            onClick={() => toggleSidebar(true)}
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-200/70 hover:text-gray-900"
+            title="Open sidebar"
+          >
+            <PanelLeftOpen className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGlobalSettings(true)}
+            className="mt-auto flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-200/70 hover:text-gray-900"
+            title="Settings"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+        </aside>
+      )}
+
+      {/* Main stage */}
+      <main className="flex min-w-0 flex-1 flex-col p-2">
+        <div className="relative flex flex-1 flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: HERO_GLOW }} />
+
+          <div className="relative flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-12">
+            <div className="w-full max-w-[720px]">
+              <div className="mb-10 text-center">
+                <h1
+                  className="font-display select-none text-6xl font-extrabold text-brand-500 sm:text-[72px] sm:leading-[72px]"
+                  style={{ letterSpacing: '-0.06em' }}
                 >
                   Claudable
                 </h1>
+                <p className="mt-5 text-lg font-light tracking-tight text-gray-600 sm:text-xl">
+                  Connect CLI Agent • Build what you want • Deploy instantly
+                </p>
               </div>
-              <p className="text-xl text-gray-700 font-light tracking-tight">
-                Connect CLI Agent • Build what you want • Deploy instantly
-              </p>
-            </div>
-            
-            {/* Image thumbnails */}
-            {uploadedImages.length > 0 && (
-              <div className="mb-4 flex flex-wrap gap-2">
-                {uploadedImages.map((image, index) => (
-                  <div key={image.id} className="relative group">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img 
-                      src={image.url} 
-                      alt={image.name}
-                      className="w-20 h-20 object-cover rounded-lg border border-gray-200 "
-                    />
-                    <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-50 text-white text-xs px-1 py-0.5 rounded-b-lg">
-                      Image #{index + 1}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeImage(image.id)}
-                      className="absolute -top-2 -right-2 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
 
-            {/* Main Input Form */}
-            <form 
-              onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}
-              onDragEnter={handleDragEnter}
-              onDragLeave={handleDragLeave}
-              onDragOver={handleDragOver}
-              onDrop={handleDrop}
-              className={`group flex flex-col gap-4 p-4 w-full rounded-[28px] border backdrop-blur-xl text-base shadow-xl transition-all duration-150 ease-in-out mb-6 relative overflow-visible ${
-                isDragOver 
-                  ? 'border-[#DE7356] bg-[#DE7356]/10 ' 
-                  : 'border-gray-200 bg-white '
-              }`}
-            >
-              <div className="relative flex flex-1 items-center">
+              {/* Main Input Form */}
+              <form
+                onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}
+                onDragEnter={handleDragEnter}
+                onDragLeave={handleDragLeave}
+                onDragOver={handleDragOver}
+                onDrop={handleDrop}
+                className={`relative rounded-[24px] border bg-white shadow-composer transition-[border-color,box-shadow] duration-150 ${
+                  isDragOver
+                    ? 'border-brand-400 ring-4 ring-brand-500/15'
+                    : 'border-gray-200 focus-within:border-gray-300'
+                }`}
+              >
+                {uploadedImages.length > 0 && (
+                  <div className="flex flex-wrap gap-2 px-4 pt-4">
+                    {uploadedImages.map((image, index) => (
+                      <div key={image.id} className="group relative">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={image.url}
+                          alt={image.name}
+                          className="h-16 w-16 rounded-xl border border-gray-200 object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeImage(image.id)}
+                          className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-gray-900 text-white opacity-0 shadow transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                          aria-label={`Remove image ${index + 1}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <textarea
+                  ref={promptRef}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder="Ask Claudable to create a blog about..."
                   disabled={isCreatingProject}
-                  className="flex w-full rounded-md px-2 py-2 placeholder:text-gray-400 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 resize-none text-[16px] leading-snug md:text-base focus-visible:ring-0 focus-visible:ring-offset-0 bg-transparent focus:bg-transparent flex-1 text-gray-900 overflow-y-auto"
-                  style={{ height: '120px' }}
+                  rows={3}
+                  className="block max-h-[240px] min-h-[96px] w-full resize-none bg-transparent px-5 pt-4 text-base leading-relaxed text-gray-900 placeholder:text-gray-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       if (e.metaKey || e.ctrlKey) {
@@ -1022,31 +1016,14 @@ export default function HomePage() {
                     }
                   }}
                 />
-              </div>
-              
-              {/* Drag overlay */}
-              {isDragOver && (
-                <div className="absolute inset-0 bg-[#DE7356]/10 rounded-[28px] flex items-center justify-center z-10 border-2 border-dashed border-[#DE7356]">
-                  <div className="text-center">
-                    <div className="text-3xl mb-3">📸</div>
-                    <div className="text-lg font-semibold text-[#DE7356] mb-2">
-                      Drop images here
-                    </div>
-                    <div className="text-sm text-[#DE7356] ">
-                      Supports: JPG, PNG, GIF, WEBP
-                    </div>
-                  </div>
-                </div>
-              )}
-              
-              <div className="flex gap-1 flex-wrap items-center">
-                {/* Image Upload Button */}
-                <div className="flex items-center gap-2">
-                  <label 
-                    className="flex items-center justify-center w-8 h-8 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+
+                <div className="flex items-center gap-1.5 px-3 pb-3 pt-2">
+                  {/* Image Upload Button */}
+                  <label
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900"
                     title="Upload images"
                   >
-                    <ImageIcon className="h-4 w-4" />
+                    <ImagePlus className="h-4 w-4" />
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -1057,161 +1034,145 @@ export default function HomePage() {
                       className="hidden"
                     />
                   </label>
-                </div>
-                {/* Agent Selector */}
-                <div className="relative z-[200]" ref={assistantDropdownRef}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowAssistantDropdown(!showAssistantDropdown);
-                      setShowModelDropdown(false);
-                    }}
-                    className="justify-center whitespace-nowrap text-sm font-medium transition-colors duration-100 ease-in-out focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 border border-gray-200/50 bg-transparent shadow-sm hover:bg-gray-50 hover:border-gray-300/50 px-3 py-2 flex h-8 items-center gap-1 rounded-full text-gray-700 hover:text-gray-900 focus-visible:ring-0"
-                  >
-                    <div className="w-4 h-4 rounded overflow-hidden">
+
+                  {/* Agent Selector */}
+                  <div className="relative" ref={assistantDropdownRef}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAssistantDropdown(!showAssistantDropdown);
+                        setShowModelDropdown(false);
+                      }}
+                      aria-haspopup="menu"
+                      aria-expanded={showAssistantDropdown}
+                      className="flex h-8 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900"
+                    >
                       <Image
                         src={selectedAssistantOption?.icon ?? '/claude.png'}
-                        alt={selectedAssistantOption?.name ?? 'Claude Code'}
+                        alt=""
                         width={16}
                         height={16}
-                        className="w-full h-full object-contain"
+                        className="h-4 w-4 object-contain"
                       />
-                    </div>
-                    <span className="hidden md:flex text-sm font-medium">
-                      {selectedAssistantOption?.name ?? 'Claude Code'}
-                    </span>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 -960 960 960" className="shrink-0 h-3 w-3 rotate-90" fill="currentColor">
-                      <path d="M530-481 353-658q-9-9-8.5-21t9.5-21 21.5-9 21.5 9l198 198q5 5 7 10t2 11-2 11-7 10L396-261q-9 9-21 8.5t-21-9.5-9-21.5 9-21.5z"/>
-                    </svg>
-                  </button>
-                  
-                  {showAssistantDropdown && (
-                    <div className="absolute top-full mt-1 left-0 z-[300] min-w-full whitespace-nowrap rounded-2xl border border-gray-200 bg-white backdrop-blur-xl shadow-lg">
-                      {ASSISTANT_OPTIONS.map((option) => (
-                        <button
-                          key={option.id}
-                          onClick={() => handleAssistantChange(option.id)}
-                          disabled={!cliStatus[option.id]?.installed}
-                          className={`w-full flex items-center gap-2 px-3 py-2 text-left first:rounded-t-2xl last:rounded-b-2xl transition-colors ${
-                            !cliStatus[option.id]?.installed
-                              ? 'opacity-50 cursor-not-allowed text-gray-400 '
-                              : selectedAssistant === option.id 
-                              ? 'bg-gray-100 text-black font-semibold' 
-                              : 'text-gray-800 hover:text-black hover:bg-gray-100 '
-                          }`}
-                        >
-                          <div className="w-4 h-4 rounded overflow-hidden">
-                            <Image
-                              src={option.icon ?? '/claude.png'}
-                              alt={option.name}
-                              width={16}
-                              height={16}
-                              className="w-full h-full object-contain"
-                            />
-                          </div>
-                          <span className="text-sm font-medium">{option.name}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                
-                {/* Model Selector */}
-                <div className="relative z-[200]" ref={modelDropdownRef}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowModelDropdown((current) => !current);
-                      setShowAssistantDropdown(false);
-                    }}
-                    className="justify-center whitespace-nowrap text-sm font-medium transition-colors duration-100 ease-in-out focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 border border-gray-200/50 bg-transparent shadow-sm hover:bg-gray-50 hover:border-gray-300/50 px-3 py-2 flex h-8 items-center gap-1 rounded-full text-gray-700 hover:text-gray-900 focus-visible:ring-0 min-w-[140px]"
-                  >
-                    <span className="text-sm font-medium whitespace-nowrap">
-                      {availableModels.find(m => m.id === selectedModel)?.name ?? getModelDisplayName(selectedAssistant, selectedModel)}
-                    </span>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 -960 960 960" className="shrink-0 h-3 w-3 rotate-90 ml-auto" fill="currentColor">
-                      <path d="M530-481 353-658q-9-9-8.5-21t9.5-21 21.5-9 21.5 9l198 198q5 5 7 10t2 11-2 11-7 10L396-261q-9 9-21 8.5t-21-9.5-9-21.5 9-21.5z"/>
-                    </svg>
-                  </button>
-                  
-                  {showModelDropdown && (
-                    <div className="absolute top-full mt-1 left-0 z-[300] min-w-full max-h-[300px] overflow-y-auto rounded-2xl border border-gray-200 bg-white backdrop-blur-xl shadow-lg">
-                      {availableModels.map((model) => (
+                      <span className="hidden md:inline">
+                        {selectedAssistantOption?.name ?? 'Claude Code'}
+                      </span>
+                      <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
+                    </button>
+
+                    {showAssistantDropdown && (
+                      <div role="menu" className="absolute left-0 top-full z-50 mt-1.5 min-w-[220px] rounded-xl border border-gray-200 bg-white p-1 shadow-popover">
+                        {ASSISTANT_OPTIONS.map((option) => {
+                          const status = cliStatus[option.id];
+                          const isSelected = selectedAssistant === option.id;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => handleAssistantChange(option.id)}
+                              disabled={!status?.installed}
+                              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-gray-800 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                            >
+                              <Image
+                                src={option.icon ?? '/claude.png'}
+                                alt=""
+                                width={16}
+                                height={16}
+                                className="h-4 w-4 object-contain"
+                              />
+                              <span className="flex-1 font-medium">{option.name}</span>
+                              {isSelected ? (
+                                <Check className="h-4 w-4 text-gray-900" />
+                              ) : status && !status.installed && !status.checking ? (
+                                <span className="text-xs text-gray-400">Not installed</span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Model Selector */}
+                  <div className="relative" ref={modelDropdownRef}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowModelDropdown((current) => !current);
+                        setShowAssistantDropdown(false);
+                      }}
+                      aria-haspopup="menu"
+                      aria-expanded={showModelDropdown}
+                      className="flex h-8 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900"
+                    >
+                      <span className="whitespace-nowrap">
+                        {availableModels.find(m => m.id === selectedModel)?.name ?? getModelDisplayName(selectedAssistant, selectedModel)}
+                      </span>
+                      <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
+                    </button>
+
+                    {showModelDropdown && (
+                      <div role="menu" className="absolute left-0 top-full z-50 mt-1.5 max-h-[300px] min-w-[220px] overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-popover">
+                        {availableModels.map((model) => (
                           <button
                             key={model.id}
+                            type="button"
+                            role="menuitem"
                             onClick={() => handleModelChange(model.id)}
-                            className={`w-full px-3 py-2 text-left first:rounded-t-2xl last:rounded-b-2xl transition-colors ${
-                              selectedModel === model.id 
-                                ? 'bg-gray-100 text-black font-semibold' 
-                                : 'text-gray-800 hover:text-black hover:bg-gray-100 '
-                            }`}
+                            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-gray-800 transition-colors hover:bg-gray-100"
                           >
-                            <span className="text-sm font-medium">{model.name}</span>
+                            <span className="flex-1 whitespace-nowrap">{model.name}</span>
+                            {selectedModel === model.id && <Check className="h-4 w-4 text-gray-900" />}
                           </button>
                         ))}
-                    </div>
-                  )}
-                </div>
-                
-                {/* Send Button */}
-                <div className="ml-auto flex items-center gap-1">
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Send Button */}
                   <button
                     type="submit"
                     disabled={(!prompt.trim() && uploadedImages.length === 0) || isCreatingProject}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-900 text-white transition-opacity duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-50 hover:scale-110"
+                    className="ml-auto flex h-8 w-8 items-center justify-center rounded-full bg-gray-900 text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-400"
+                    aria-label="Create project"
                   >
                     {isCreatingProject ? (
-                      <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
+                      <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" className="shrink-0" fill="currentColor">
-                        <path d="M442.39-616.87 309.78-487.26q-11.82 11.83-27.78 11.33t-27.78-12.33q-11.83-11.83-11.83-27.78 0-15.96 11.83-27.79l198.43-199q11.83-11.82 28.35-11.82t28.35 11.82l198.43 199q11.83 11.83 11.83 27.79 0 15.95-11.83 27.78-11.82 11.83-27.78 11.83t-27.78-11.83L521.61-618.87v348.83q0 16.95-11.33 28.28-11.32 11.33-28.28 11.33t-28.28-11.33q-11.33-11.33-11.33-28.28z"/>
-                      </svg>
+                      <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
                     )}
                   </button>
                 </div>
+
+                {/* Drag overlay */}
+                {isDragOver && (
+                  <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 rounded-[24px] border-2 border-dashed border-brand-400 bg-brand-50/90">
+                    <ImagePlus className="h-6 w-6 text-brand-600" />
+                    <p className="text-sm font-semibold text-brand-700">Drop images here</p>
+                    <p className="text-xs text-brand-600">Supports: JPG, PNG, GIF, WEBP</p>
+                  </div>
+                )}
+              </form>
+
+              {/* Example prompts */}
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
+                {EXAMPLE_PROMPTS.map((example) => (
+                  <button
+                    key={example.text}
+                    type="button"
+                    onClick={() => setPrompt(example.prompt)}
+                    disabled={isCreatingProject}
+                    className="rounded-full border border-gray-200 bg-white/70 px-3.5 py-1.5 text-sm text-gray-600 backdrop-blur-sm transition-colors hover:border-gray-300 hover:bg-white hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {example.text}
+                  </button>
+                ))}
               </div>
-            </form>
-            
-            {/* Example Cards */}
-            <div className="flex flex-wrap gap-2 justify-center mt-8">
-              {[
-                { 
-                  text: 'Landing Page',
-                  prompt: 'Design a modern, elegant, and visually stunning landing page for claudable with a clean, minimalistic aesthetic and a strong focus on user experience and conversion. Use a harmonious color palette, smooth gradients, soft shadows, and subtle animations to create a premium feel. Include a bold hero section with a clear headline and CTA, feature highlights with simple icons, social proof like testimonials or logos, and a final call-to-action at the bottom. Use large, impactful typography, balanced white space, and a responsive grid-based layout for a polished, pixel-perfect design optimized for both desktop and mobile.'
-                },
-                { 
-                  text: 'Gaming Platform',
-                  prompt: 'Design a modern, clean, and visually engaging game platform UI for Lunaris Play, focusing on simplicity, usability, and an immersive user experience. Use a minimalistic yet dynamic aesthetic with smooth gradients, soft shadows, and subtle animations to create a premium, gamer-friendly vibe. Include a hero section highlighting trending and featured games, a game catalog grid with attractive thumbnails, quick-access filter and search options, and a user dashboard for profile, achievements, and recent activity. Typography should be bold yet clean, the layout responsive and intuitive, and the overall design polished, pixel-perfect, and optimized for both desktop and mobile.'
-                },
-                { 
-                  text: 'Onboarding Portal',
-                  prompt: 'Design a modern, intuitive, and visually appealing onboarding portal for new users, focusing on simplicity, clarity, and a smooth step-by-step experience. Use a clean layout with soft gradients, subtle shadows, and minimalistic icons to guide users through the process. Include a welcome hero section, an interactive progress tracker, and easy-to-follow forms. Typography should be bold yet friendly, and the overall design must feel welcoming, polished, and optimized for both desktop and mobile.'
-                },
-                { 
-                  text: 'Networking App',
-                  prompt: 'Design a sleek, modern, and user-friendly networking app interface for professionals to connect, chat, and collaborate. Use a vibrant yet minimal aesthetic with smooth animations, clean typography, and an elegant color palette to create an engaging social experience. Include a profile showcase, smart connection recommendations, real-time messaging, and a personalized activity feed. The layout should be intuitive, responsive, and optimized for seamless interaction across devices.'
-                },
-                { 
-                  text: 'Room Visualizer',
-                  prompt: 'Design a modern, immersive, and highly interactive room visualizer platform where users can preview furniture and decor in a 3D virtual environment. Use a clean, minimal design with elegant gradients, realistic visuals, and smooth transitions for a premium feel. Include a drag-and-drop furniture catalog, real-time 3D previews, color and style customization tools, and an intuitive save-and-share feature. Ensure the interface feels intuitive, responsive, and optimized for desktop and mobile experiences.'
-                }
-              ].map((example) => (
-                <button
-                  key={example.text}
-                  onClick={() => setPrompt(example.prompt)}
-                  disabled={isCreatingProject}
-                  className="px-4 py-2 text-sm font-medium text-gray-500 bg-transparent border border-[#DE7356]/10 rounded-full hover:bg-gray-50 hover:border-[#DE7356]/15 hover:text-gray-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {example.text}
-                </button>
-              ))}
             </div>
           </div>
         </div>
-      </div>
+      </main>
 
       {/* Global Settings Modal */}
       <GlobalSettings
@@ -1220,97 +1181,96 @@ export default function HomePage() {
       />
 
       {/* Delete Project Modal */}
-      {deleteModal.isOpen && deleteModal.project && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <AnimatePresence>
+        {deleteModal.isOpen && deleteModal.project && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            style={{
-              backgroundColor: 'white',
-              borderRadius: '0.5rem',
-              padding: '1.5rem',
-              maxWidth: '28rem',
-              width: '100%',
-              margin: '0 1rem',
-              border: '1px solid rgb(229 231 235)'
+            key="delete-project"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/30 p-4 backdrop-blur-[2px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => {
+              if (!isDeleting) closeDeleteModal();
             }}
           >
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center">
-                <svg className="w-5 h-5 text-red-600 " fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-project-title"
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.15 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-xl"
+            >
+              <div className="mb-4 flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50">
+                  <Trash2 className="h-5 w-5 text-red-600" />
+                </div>
+                <div>
+                  <h3 id="delete-project-title" className="text-base font-semibold text-gray-900">Delete Project</h3>
+                  <p className="text-sm text-gray-500">This action cannot be undone</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900 ">Delete Project</h3>
-                <p className="text-sm text-gray-500 ">This action cannot be undone</p>
+
+              <p className="mb-6 text-sm leading-relaxed text-gray-700">
+                Are you sure you want to delete <strong className="font-semibold text-gray-900">&quot;{deleteModal.project.name}&quot;</strong>?
+                This will permanently delete all project files and chat history.
+              </p>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeDeleteModal}
+                  disabled={isDeleting}
+                  className="rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={deleteProject}
+                  disabled={isDeleting}
+                  className="flex items-center gap-2 rounded-lg bg-red-600 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+                >
+                  {isDeleting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Deleting...
+                    </>
+                  ) : (
+                    'Delete Project'
+                  )}
+                </button>
               </div>
-            </div>
-            
-            <p className="text-gray-700 mb-6">
-              Are you sure you want to delete <strong>&quot;{deleteModal.project.name}&quot;</strong>? 
-              This will permanently delete all project files and chat history.
-            </p>
-            
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={closeDeleteModal}
-                disabled={isDeleting}
-                className="px-4 py-2 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={deleteProject}
-                disabled={isDeleting}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 flex items-center gap-2"
-              >
-                {isDeleting ? (
-                  <>
-                    <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    Deleting...
-                  </>
-                ) : (
-                  'Delete Project'
-                )}
-              </button>
-            </div>
+            </motion.div>
           </motion.div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
 
       {/* Toast Messages */}
-      {toast && (
-        <div className="fixed bottom-4 right-4 z-50">
+      <AnimatePresence>
+        {toast && (
           <motion.div
-            initial={{ opacity: 0, y: 50, scale: 0.9 }}
+            key="toast"
+            className="fixed bottom-5 right-5 z-50"
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 50, scale: 0.9 }}
+            exit={{ opacity: 0, y: 12, scale: 0.98 }}
+            transition={{ duration: 0.15 }}
           >
-            <div className={`px-6 py-4 rounded-lg shadow-lg border flex items-center gap-3 max-w-sm backdrop-blur-lg ${
-              toast.type === 'success'
-                ? 'bg-green-500/20 border-green-500/30 text-green-400'
-                : 'bg-red-500/20 border-red-500/30 text-red-400'
-            }`}>
+            <div role="status" className="flex max-w-sm items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-popover">
               {toast.type === 'success' ? (
-                <svg className="w-5 h-5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                </svg>
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
               ) : (
-                <svg className="w-5 h-5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                </svg>
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
               )}
-              <p className="text-sm font-medium">{toast.message}</p>
+              <p className="text-sm font-medium text-gray-800">{toast.message}</p>
             </div>
           </motion.div>
-        </div>
-      )}
-      </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
