@@ -573,6 +573,11 @@ async function executeCodex(
     // codex exec waits for extra prompt input while stdin is an open pipe
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  // Codex exits right after printing its last event, so the result is read only after every line is handled
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null; spawnError?: Error }>((resolve) => {
+    child.once('error', (spawnError) => resolve({ code: null, signal: null, spawnError }));
+    child.once('close', (code, signal) => resolve({ code, signal }));
+  });
 
   const runHandle = activeRunRegistry.register(
     projectId,
@@ -601,7 +606,7 @@ async function executeCodex(
   const activeCommands = new Map<string, { command?: string; messageId: string }>();
   const thinkingSegments: string[] = [];
   let agentBuffer = '';
-  let hasCompleted = false;
+  let lastErrorMessage: string | undefined;
   let assistantMessageId: string | null = null;
   let lastStreamedAssistantPayload: string | null = null;
 
@@ -917,54 +922,6 @@ async function executeCodex(
     }
   };
 
-  child.on('error', (error) => {
-    const message = error instanceof Error ? error.message : String(error);
-    void (async () => {
-      if (hasCompleted) {
-        return;
-      }
-      await flushAssistantMessage(true);
-      publishStatus(projectId, 'completed', requestId, 'Codex execution failed to start');
-      if (requestId) {
-        await markUserRequestAsFailed(requestId, message);
-      }
-      hasCompleted = true;
-    })();
-  });
-
-  child.on('close', (code: number | null, signal: NodeJS.Signals | null) => {
-    if (hasCompleted) {
-      return;
-    }
-    if (runHandle.isAborted()) {
-      void (async () => {
-        await flushAssistantMessage(true);
-        publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
-        if (requestId) {
-          await markUserRequestAsCompleted(requestId);
-        }
-        hasCompleted = true;
-      })();
-      return;
-    }
-    const detailParts: string[] = [];
-    if (typeof code === 'number') {
-      detailParts.push(`exit code ${code}`);
-    }
-    if (signal) {
-      detailParts.push(`signal ${signal}`);
-    }
-    const detail = detailParts.length > 0 ? detailParts.join(', ') : 'unexpected shutdown';
-    void (async () => {
-      await flushAssistantMessage(true);
-      publishStatus(projectId, 'completed', requestId, 'Codex session ended unexpectedly');
-      if (requestId) {
-        await markUserRequestAsFailed(requestId, `Codex process terminated (${detail})`);
-      }
-      hasCompleted = true;
-    })();
-  });
-
   try {
     publishStatus(projectId, 'running', requestId);
 
@@ -1000,24 +957,17 @@ async function executeCodex(
           if (requestId) {
             await markUserRequestAsFailed(requestId, message);
           }
-          hasCompleted = true;
           return;
         }
-        case 'error': {
-          const message =
+        case 'error':
+          // Codex also prints a stream error it is about to retry, so only the exit code tells whether the run failed
+          lastErrorMessage =
             pickFirstString((event as { error?: unknown }).error) ??
             pickFirstString((event as { message?: string }).message) ??
-            (stderrBuffer.slice(-5).join('\n') || 'Codex execution failed');
-          await flushAssistantMessage(true);
-          publishStatus(projectId, 'completed', requestId, 'Codex execution ended with errors');
-          if (requestId) {
-            await markUserRequestAsFailed(requestId, message);
-          }
-          hasCompleted = true;
-          return;
-        }
+            lastErrorMessage;
+          break;
         case 'turn.completed':
-          hasCompleted = true;
+          // The exit code decides the result once the process has ended
           break;
         default:
           if (process.env.NODE_ENV !== 'production') {
@@ -1027,13 +977,31 @@ async function executeCodex(
       }
     }
 
+    const { code, signal, spawnError } = await exited;
     await flushAssistantMessage(true);
-    hasCompleted = true;
 
     if (runHandle.isAborted()) {
       publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
       if (requestId) {
         await markUserRequestAsCompleted(requestId);
+      }
+      return;
+    }
+
+    if (spawnError) {
+      publishStatus(projectId, 'completed', requestId, 'Codex execution failed to start');
+      if (requestId) {
+        await markUserRequestAsFailed(requestId, spawnError.message);
+      }
+      return;
+    }
+
+    // codex exec exits with 1 after a failed turn and with 0 after a completed one, even when a retry printed an error
+    if (code !== 0) {
+      const detail = signal ? `signal ${signal}` : `exit code ${code}`;
+      publishStatus(projectId, 'completed', requestId, 'Codex execution ended with errors');
+      if (requestId) {
+        await markUserRequestAsFailed(requestId, lastErrorMessage ?? `Codex process terminated (${detail})`);
       }
       return;
     }
@@ -1053,7 +1021,6 @@ async function executeCodex(
   } catch (error) {
     await flushAssistantMessage(true);
     if (runHandle.isAborted()) {
-      hasCompleted = true;
       publishStatus(projectId, 'completed', requestId, 'Generation stopped by user');
       if (requestId) {
         await markUserRequestAsCompleted(requestId);
