@@ -4,6 +4,7 @@
  */
 
 import { GEMINI_DEFAULT_MODEL, normalizeGeminiModelId } from '@/lib/constants/geminiModels';
+import type { ReasoningEffort } from '@/lib/constants/reasoningEffort';
 import {
   initialProjectPrompt,
   readRecord,
@@ -57,11 +58,11 @@ function parseGeminiEvent(event: Record<string, unknown>): AgentEvent[] {
   }
 }
 
-const geminiCli: AgentCli = {
+export const geminiCli: AgentCli = {
   id: 'gemini',
   label: 'Gemini',
   executable: 'agy',
-  buildArgs: ({ prompt, model, resumeSessionId }) => [
+  buildArgs: ({ prompt, model, reasoningEffort, resumeSessionId }) => [
     '-p',
     prompt,
     '--output-format',
@@ -70,6 +71,8 @@ const geminiCli: AgentCli = {
     '--dangerously-skip-permissions',
     // Without --model, agy uses the model selected for the account
     ...(model === GEMINI_DEFAULT_MODEL ? [] : ['--model', model]),
+    // Without --effort, agy uses the model's default level
+    ...(reasoningEffort ? ['--effort', reasoningEffort] : []),
     ...(resumeSessionId ? ['--conversation', resumeSessionId] : []),
   ],
   parseEvent: parseGeminiEvent,
@@ -82,12 +85,14 @@ export async function initializeNextJsProject(
   initialPrompt: string,
   model: string = GEMINI_DEFAULT_MODEL,
   requestId?: string,
+  reasoningEffort?: ReasoningEffort,
 ): Promise<void> {
   await runAgentCli(geminiCli, {
     projectId,
     projectPath,
     instruction: initialProjectPrompt(initialPrompt),
     model: normalizeGeminiModelId(model),
+    reasoningEffort,
     requestId,
   });
 }
@@ -99,12 +104,14 @@ export async function applyChanges(
   model: string = GEMINI_DEFAULT_MODEL,
   sessionId?: string,
   requestId?: string,
+  reasoningEffort?: ReasoningEffort,
 ): Promise<void> {
   await runAgentCli(geminiCli, {
     projectId,
     projectPath,
     instruction,
     model: normalizeGeminiModelId(model),
+    reasoningEffort,
     resumeSessionId: sessionId,
     requestId,
   });

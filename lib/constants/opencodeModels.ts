@@ -3,10 +3,14 @@
  * https://opencode.ai/docs/models/
  */
 
+import type { ReasoningEffort } from './reasoningEffort';
+
 export interface OpenCodeModelDefinition {
   id: string;
   name: string;
   description?: string;
+  /** Variants from `opencode models <provider> --verbose`, none for the configured default whose model is unknown */
+  reasoningEfforts?: ReasoningEffort[];
 }
 
 export const OPENCODE_DEFAULT_MODEL = 'opencode-default';
@@ -21,16 +25,19 @@ export const OPENCODE_MODEL_DEFINITIONS: OpenCodeModelDefinition[] = [
     id: 'zai-coding-plan/glm-5.4',
     name: 'GLM-5.4',
     description: 'Z.AI Coding Plan provider (ZHIPU_API_KEY)',
+    reasoningEfforts: ['low', 'high', 'max'],
   },
   {
     id: 'alibaba/qwen4-max',
     name: 'Qwen4 Max',
     description: 'Alibaba Cloud Model Studio provider (DASHSCOPE_API_KEY)',
+    reasoningEfforts: ['none', 'low', 'high', 'xhigh'],
   },
   {
     id: 'minimax/MiniMax-M3.1-Flash',
     name: 'MiniMax M3.1 Flash',
     description: 'MiniMax provider (MINIMAX_API_KEY)',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   },
 ];
 

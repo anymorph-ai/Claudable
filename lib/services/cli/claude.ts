@@ -4,13 +4,14 @@
  * Interacts with projects using the Claude Agent SDK.
  */
 
-import { query, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { query, type EffortLevel, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ClaudeSession, ClaudeResponse } from '@/types/backend';
 import { streamManager } from '../stream';
 import { serializeMessage, createRealtimeMessage } from '@/lib/serializers/chat';
 import { updateProject, getProjectById } from '../project';
 import { createMessage } from '../message';
 import { CLAUDE_DEFAULT_MODEL, normalizeClaudeModelId, getClaudeModelDisplayName } from '@/lib/constants/claudeModels';
+import type { ReasoningEffort } from '@/lib/constants/reasoningEffort';
 import path from 'path';
 import fs from 'fs/promises';
 import { randomUUID } from 'crypto';
@@ -552,6 +553,12 @@ function resolveModelId(model?: string | null): string {
   return normalizeClaudeModelId(model);
 }
 
+// Levels the Agent SDK's effort option takes
+const CLAUDE_EFFORT_LEVELS: EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+const toClaudeEffort = (value?: string): EffortLevel | undefined =>
+  CLAUDE_EFFORT_LEVELS.find((level) => level === value);
+
 /**
  * Execute command using Claude Agent SDK
  *
@@ -563,7 +570,7 @@ function resolveModelId(model?: string | null): string {
  * @param requestId - (Optional) User request tracking ID
  */
 export interface ClaudeExecutionOptions {
-  thinkingMode?: boolean;
+  reasoningEffort?: ReasoningEffort;
   checkpointSummary?: string;
 }
 
@@ -593,13 +600,11 @@ export async function executeClaude(
     claudeEnv.CLAUDE_CODE_MAX_OUTPUT_TOKENS = String(Math.floor(configuredMaxTokens));
   }
 
-  const rawEffort = process.env.CLAUDE_CODE_EFFORT?.trim().toLowerCase();
-  const configuredEffort: Options['effort'] =
-    rawEffort === 'low' || rawEffort === 'medium' || rawEffort === 'high' || rawEffort === 'max'
-      ? rawEffort
-      : executionOptions?.thinkingMode
-      ? 'high'
-      : undefined;
+  // The level chosen in the chat wins over the CLAUDE_CODE_EFFORT default
+  const configuredEffort =
+    toClaudeEffort(executionOptions?.reasoningEffort) ??
+    toClaudeEffort(process.env.CLAUDE_CODE_EFFORT?.trim().toLowerCase());
+  console.log(`[ClaudeService] Effort: ${configuredEffort ?? 'model default'}`);
 
   const abortController = new AbortController();
   const runHandle = activeRunRegistry.register(

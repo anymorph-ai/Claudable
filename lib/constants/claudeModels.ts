@@ -1,3 +1,5 @@
+import type { ReasoningEffort } from './reasoningEffort';
+
 export type ClaudeModelId =
   | 'claude-fable-5-2'
   | 'claude-opus-5-5'
@@ -12,9 +14,14 @@ export interface ClaudeModelDefinition {
   description?: string;
   /** Whether the model can accept images */
   supportsImages?: boolean;
+  /** Reasoning effort levels the model accepts */
+  reasoningEfforts: ReasoningEffort[];
   /** Acceptable alias strings that should resolve to this model id */
   aliases: string[];
 }
+
+// Levels the Claude Agent SDK lists for every model in supportedModels()
+const CLAUDE_REASONING_EFFORTS: ReasoningEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export const CLAUDE_MODEL_DEFINITIONS: ClaudeModelDefinition[] = [
   {
@@ -22,6 +29,7 @@ export const CLAUDE_MODEL_DEFINITIONS: ClaudeModelDefinition[] = [
     name: 'Claude Fable 5.2',
     description: 'For demanding reasoning and long-horizon agentic work',
     supportsImages: true,
+    reasoningEfforts: CLAUDE_REASONING_EFFORTS,
     aliases: [
       'claude-fable-5-2',
       'claude-fable-5.2',
@@ -43,6 +51,7 @@ export const CLAUDE_MODEL_DEFINITIONS: ClaudeModelDefinition[] = [
     name: 'Claude Opus 5.5',
     description: 'For long-running agentic coding and knowledge work',
     supportsImages: true,
+    reasoningEfforts: CLAUDE_REASONING_EFFORTS,
     aliases: [
       'claude-opus-5-5',
       'claude-opus-5.5',
@@ -81,6 +90,7 @@ export const CLAUDE_MODEL_DEFINITIONS: ClaudeModelDefinition[] = [
     name: 'Claude Sonnet 5.5',
     description: 'The best combination of speed and intelligence',
     supportsImages: true,
+    reasoningEfforts: CLAUDE_REASONING_EFFORTS,
     aliases: [
       'claude-sonnet-5-5',
       'claude-sonnet-5.5',
@@ -111,6 +121,7 @@ export const CLAUDE_MODEL_DEFINITIONS: ClaudeModelDefinition[] = [
     name: 'Claude Haiku 5.5',
     description: 'For high-volume, latency-sensitive tasks',
     supportsImages: true,
+    reasoningEfforts: CLAUDE_REASONING_EFFORTS,
     aliases: [
       'claude-haiku-5-5',
       'claude-haiku-5.5',

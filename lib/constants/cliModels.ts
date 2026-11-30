@@ -2,6 +2,7 @@ import { CLAUDE_DEFAULT_MODEL, CLAUDE_MODEL_DEFINITIONS, getClaudeModelDisplayNa
 import { CODEX_DEFAULT_MODEL, CODEX_MODEL_DEFINITIONS, getCodexModelDisplayName, normalizeCodexModelId } from './codexModels';
 import { GEMINI_DEFAULT_MODEL, GEMINI_MODEL_DEFINITIONS, getGeminiModelDisplayName, normalizeGeminiModelId } from './geminiModels';
 import { OPENCODE_DEFAULT_MODEL, OPENCODE_MODEL_DEFINITIONS, getOpenCodeModelDisplayName, normalizeOpenCodeModelId } from './opencodeModels';
+import type { ReasoningEffort } from './reasoningEffort';
 import type { CLAUDE_MODEL_DEFINITIONS as _Guard } from './claudeModels'; // Ensure module side effects preserved
 
 type CLIKey = 'claude' | 'codex' | 'gemini' | 'opencode';
@@ -11,6 +12,7 @@ type ModelDefinition = {
   name: string;
   description?: string;
   supportsImages?: boolean;
+  reasoningEfforts?: ReasoningEffort[];
 };
 
 const DEFAULT_MODELS: Record<CLIKey, string> = {
@@ -76,4 +78,13 @@ export function getModelDefinitionsForCli(cli: string | null | undefined): Model
   }
   const normalized = cli.toLowerCase() as CLIKey;
   return MODEL_DEFINITIONS[normalized] ?? MODEL_DEFINITIONS.claude;
+}
+
+/**
+ * Reasoning effort levels the model accepts, from least to most reasoning.
+ * Empty when the agent picks the model, so only its default effort applies.
+ */
+export function getReasoningEffortsForModel(cli: string | null | undefined, model?: string | null): ReasoningEffort[] {
+  const modelId = normalizeModelId(cli, model);
+  return getModelDefinitionsForCli(cli).find(definition => definition.id === modelId)?.reasoningEfforts ?? [];
 }

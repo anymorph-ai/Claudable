@@ -14,6 +14,7 @@ import { createMessage } from '@/lib/services/message';
 import { getProjectById } from '@/lib/services/project';
 import { getDefaultModelForCli } from '@/lib/constants/cliModels';
 import { CODEX_DEFAULT_MODEL, getCodexModelDisplayName, normalizeCodexModelId } from '@/lib/constants/codexModels';
+import type { ReasoningEffort } from '@/lib/constants/reasoningEffort';
 import {
   markUserRequestAsRunning,
   markUserRequestAsCompleted,
@@ -491,6 +492,52 @@ Work directly in the current directory. Do not create subdirectories unless spec
   }
 }
 
+/**
+ * Arguments for a headless Codex run in the project repository
+ */
+export function buildCodexArgs(
+  repoPath: string,
+  prompt: string,
+  model: string,
+  reasoningEffort?: ReasoningEffort,
+): string[] {
+  const codexConfigArgs = [
+    '-c',
+    'include_apply_patch_tool=true',
+    '-c',
+    'include_plan_tool=true',
+    '-c',
+    'tools.web_search_request=true',
+    '-c',
+    'use_experimental_streamable_shell_tool=true',
+    '-c',
+    'sandbox_mode=danger-full-access',
+    '-c',
+    'max_turns=20',
+    '-c',
+    'max_thinking_tokens=4096',
+    '-c',
+    `instructions=${JSON.stringify(AUTO_INSTRUCTIONS)}`,
+  ];
+
+  return [
+    'exec',
+    '--json',
+    '--skip-git-repo-check',
+    '--dangerously-bypass-approvals-and-sandbox',
+    '--color',
+    'never',
+    '--cd',
+    repoPath,
+    ...codexConfigArgs,
+    // Without model_reasoning_effort, Codex uses the model's default level
+    ...(reasoningEffort ? ['-c', `model_reasoning_effort=${reasoningEffort}`] : []),
+    // Without --model, Codex uses the model configured for the signed-in account
+    ...(model === CODEX_DEFAULT_MODEL ? [] : ['--model', model]),
+    prompt,
+  ];
+}
+
 async function executeCodex(
   projectId: string,
   projectPath: string,
@@ -498,6 +545,7 @@ async function executeCodex(
   model: string,
   requestId?: string,
   isInitialPrompt: boolean = false,
+  reasoningEffort?: ReasoningEffort,
 ): Promise<void> {
   const normalizedModel = normalizeCodexModelId(model);
   const modelDisplayName = getCodexModelDisplayName(normalizedModel);
@@ -526,44 +574,13 @@ async function executeCodex(
   const promptBase = instruction.trim();
   const promptWithContext = await appendProjectContext(promptBase, repoPath);
 
-  const codexConfigArgs = [
-    '-c',
-    'include_apply_patch_tool=true',
-    '-c',
-    'include_plan_tool=true',
-    '-c',
-    'tools.web_search_request=true',
-    '-c',
-    'use_experimental_streamable_shell_tool=true',
-    '-c',
-    'sandbox_mode=danger-full-access',
-    '-c',
-    'max_turns=20',
-    '-c',
-    'max_thinking_tokens=4096',
-    '-c',
-    `instructions=${JSON.stringify(AUTO_INSTRUCTIONS)}`,
-  ];
-
-  const codexArgs = [
-    'exec',
-    '--json',
-    '--skip-git-repo-check',
-    '--dangerously-bypass-approvals-and-sandbox',
-    '--color',
-    'never',
-    '--cd',
-    repoPath,
-    ...codexConfigArgs,
-    // Without --model, Codex uses the model configured for the signed-in account
-    ...(normalizedModel === CODEX_DEFAULT_MODEL ? [] : ['--model', normalizedModel]),
-    promptWithContext,
-  ];
+  const codexArgs = buildCodexArgs(repoPath, promptWithContext, normalizedModel, reasoningEffort);
 
   console.log('[CodexService] Spawning Codex CLI', {
     projectId,
     repoPath,
     model: normalizedModel,
+    reasoningEffort,
     requestId,
   });
 
@@ -1082,6 +1099,7 @@ export async function initializeNextJsProject(
   initialPrompt: string,
   model: string = CODEX_DEFAULT_MODEL,
   requestId?: string,
+  reasoningEffort?: ReasoningEffort,
 ): Promise<void> {
   const fullPrompt = `
 Create a new Next.js 15 application with the following requirements:
@@ -1091,7 +1109,7 @@ Use App Router, TypeScript, and Tailwind CSS.
 Set up the basic project structure and implement the requested features.
 `.trim();
 
-  await executeCodex(projectId, projectPath, fullPrompt, model ?? getDefaultModelForCli('codex'), requestId, true);
+  await executeCodex(projectId, projectPath, fullPrompt, model ?? getDefaultModelForCli('codex'), requestId, true, reasoningEffort);
 }
 
 export async function applyChanges(
@@ -1101,6 +1119,7 @@ export async function applyChanges(
   model: string = CODEX_DEFAULT_MODEL,
   _sessionId?: string,
   requestId?: string,
+  reasoningEffort?: ReasoningEffort,
 ): Promise<void> {
-  await executeCodex(projectId, projectPath, instruction, model ?? getDefaultModelForCli('codex'), requestId, false);
+  await executeCodex(projectId, projectPath, instruction, model ?? getDefaultModelForCli('codex'), requestId, false, reasoningEffort);
 }

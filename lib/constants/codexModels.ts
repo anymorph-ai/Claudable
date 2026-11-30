@@ -2,11 +2,15 @@
  * Codex CLI model definitions and helpers
  */
 
+import type { ReasoningEffort } from './reasoningEffort';
+
 export interface CodexModelDefinition {
   id: string;
   name: string;
   description?: string;
   supportsImages?: boolean;
+  /** Levels from `codex debug models`, none for the account default whose model is unknown */
+  reasoningEfforts?: ReasoningEffort[];
 }
 
 export const CODEX_DEFAULT_MODEL = 'codex-default';
@@ -21,21 +25,25 @@ export const CODEX_MODEL_DEFINITIONS: CodexModelDefinition[] = [
     id: 'gpt-6.2-astra',
     name: 'GPT-6.2 Astra',
     description: 'For demanding work across code, apps, and research',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
   },
   {
     id: 'gpt-6.2-sol',
     name: 'GPT-6.2 Sol',
     description: 'For everyday coding at a lower usage cost',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
   },
   {
     id: 'gpt-6.1-terra',
     name: 'GPT-6.1 Terra',
     description: 'Fast, efficient model for writing and visual work (Codex CLI 0.159.0 or later)',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
   },
   {
     id: 'gpt-6-luna',
     name: 'GPT-6 Luna',
     description: 'Most efficient model for focused, repeatable tasks',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   },
 ];
 

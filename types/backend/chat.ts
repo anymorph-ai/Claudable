@@ -61,6 +61,9 @@ export interface ChatActRequest {
   isInitialPrompt?: boolean;
   selectedModel?: string;
   requestId?: string;
+  /** A level the selected model offers, such as "high"; omitted for the agent's default */
+  reasoningEffort?: string;
+  /** Extended thinking toggle of earlier clients, read as the high level for Claude */
   thinkingMode?: boolean;
 }
 
