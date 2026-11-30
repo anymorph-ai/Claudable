@@ -3,10 +3,14 @@
  * https://antigravity.google/docs/models/
  */
 
+import type { ReasoningEffort } from './reasoningEffort';
+
 export interface GeminiModelDefinition {
   id: string;
   name: string;
   description?: string;
+  /** Levels `agy models` lists for the model, none for the account default whose model is unknown */
+  reasoningEfforts?: ReasoningEffort[];
 }
 
 export const GEMINI_DEFAULT_MODEL = 'gemini-default';
@@ -21,16 +25,19 @@ export const GEMINI_MODEL_DEFINITIONS: GeminiModelDefinition[] = [
     id: 'gemini-4-neon',
     name: 'Gemini 4 Neon',
     description: 'Most capable Gemini model (Google AI Pro, Ultra, or Enterprise)',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh'],
   },
   {
     id: 'gemini-4-carbon',
     name: 'Gemini 4 Carbon',
     description: 'Included with Google AI Pro, Ultra, and Enterprise',
+    reasoningEfforts: ['low', 'medium', 'high'],
   },
   {
     id: 'gemini-4-hydrogen',
     name: 'Gemini 4 Hydrogen',
     description: 'Faster model available on every plan',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh'],
   },
 ];
 

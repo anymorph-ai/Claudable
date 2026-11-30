@@ -4,6 +4,7 @@
  */
 
 import { OPENCODE_DEFAULT_MODEL, normalizeOpenCodeModelId } from '@/lib/constants/opencodeModels';
+import type { ReasoningEffort } from '@/lib/constants/reasoningEffort';
 import {
   initialProjectPrompt,
   readRecord,
@@ -55,11 +56,11 @@ function parseOpenCodeEvent(event: Record<string, unknown>): AgentEvent[] {
   return events;
 }
 
-const opencodeCli: AgentCli = {
+export const opencodeCli: AgentCli = {
   id: 'opencode',
   label: 'OpenCode',
   executable: 'opencode',
-  buildArgs: ({ prompt, model, resumeSessionId }) => [
+  buildArgs: ({ prompt, model, reasoningEffort, resumeSessionId }) => [
     'run',
     '--format',
     'json',
@@ -67,6 +68,8 @@ const opencodeCli: AgentCli = {
     '--auto',
     // Without -m, OpenCode uses the model configured for the user
     ...(model === OPENCODE_DEFAULT_MODEL ? [] : ['-m', model]),
+    // OpenCode calls a model's reasoning effort levels variants
+    ...(reasoningEffort ? ['--variant', reasoningEffort] : []),
     ...(resumeSessionId ? ['-s', resumeSessionId] : []),
     // Keeps a prompt that starts with "-" from being read as a flag
     '--',
@@ -82,12 +85,14 @@ export async function initializeNextJsProject(
   initialPrompt: string,
   model: string = OPENCODE_DEFAULT_MODEL,
   requestId?: string,
+  reasoningEffort?: ReasoningEffort,
 ): Promise<void> {
   await runAgentCli(opencodeCli, {
     projectId,
     projectPath,
     instruction: initialProjectPrompt(initialPrompt),
     model: normalizeOpenCodeModelId(model),
+    reasoningEffort,
     requestId,
   });
 }
@@ -99,12 +104,14 @@ export async function applyChanges(
   model: string = OPENCODE_DEFAULT_MODEL,
   sessionId?: string,
   requestId?: string,
+  reasoningEffort?: ReasoningEffort,
 ): Promise<void> {
   await runAgentCli(opencodeCli, {
     projectId,
     projectPath,
     instruction,
     model: normalizeOpenCodeModelId(model),
+    reasoningEffort,
     resumeSessionId: sessionId,
     requestId,
   });

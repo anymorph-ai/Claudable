@@ -9,6 +9,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import { randomUUID } from 'crypto';
 import type { CreateMessageInput } from '@/types/backend';
+import type { ReasoningEffort } from '@/lib/constants/reasoningEffort';
 import { streamManager } from '@/lib/services/stream';
 import { createMessage } from '@/lib/services/message';
 import { getProjectById } from '@/lib/services/project';
@@ -32,7 +33,7 @@ export interface AgentCli {
   id: 'gemini' | 'opencode';
   label: string;
   executable: string;
-  buildArgs(options: { prompt: string; model: string; resumeSessionId?: string }): string[];
+  buildArgs(options: { prompt: string; model: string; reasoningEffort?: ReasoningEffort; resumeSessionId?: string }): string[];
   parseEvent(event: Record<string, unknown>): AgentEvent[];
   // Matches the error the CLI reports when it no longer has the conversation it was asked to resume
   sessionNotFound: RegExp;
@@ -43,6 +44,7 @@ export interface AgentRunRequest {
   projectPath: string;
   instruction: string;
   model: string;
+  reasoningEffort?: ReasoningEffort;
   resumeSessionId?: string;
   requestId?: string;
 }
@@ -132,10 +134,10 @@ async function runAttempt(
   prompt: string,
   resumeSessionId: string | undefined,
 ): Promise<RunOutcome> {
-  const { projectId, requestId } = request;
-  console.log(`[${agent.label}] Spawning ${agent.executable}`, { projectId, repoPath, model: request.model, resumeSessionId, requestId });
+  const { projectId, requestId, model, reasoningEffort } = request;
+  console.log(`[${agent.label}] Spawning ${agent.executable}`, { projectId, repoPath, model, reasoningEffort, resumeSessionId, requestId });
 
-  const child = spawn(agent.executable, agent.buildArgs({ prompt, model: request.model, resumeSessionId }), {
+  const child = spawn(agent.executable, agent.buildArgs({ prompt, model, reasoningEffort, resumeSessionId }), {
     cwd: repoPath,
     env: process.env,
     // stdin stays closed so the CLI does not wait for piped input

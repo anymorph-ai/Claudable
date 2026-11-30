@@ -15,7 +15,12 @@ import { initializeNextJsProject as initializeCodexProject, applyChanges as appl
 import { initializeNextJsProject as initializeGeminiProject, applyChanges as applyGeminiChanges } from '@/lib/services/cli/gemini';
 import { initializeNextJsProject as initializeOpenCodeProject, applyChanges as applyOpenCodeChanges } from '@/lib/services/cli/opencode';
 import { getCliSessionId } from '@/lib/services/chat-sessions';
-import { getDefaultModelForCli, normalizeModelId } from '@/lib/constants/cliModels';
+import {
+  getDefaultModelForCli,
+  getModelDisplayName,
+  getReasoningEffortsForModel,
+  normalizeModelId,
+} from '@/lib/constants/cliModels';
 import { isActiveCliId, sanitizeActiveCli } from '@/lib/utils/cliOptions';
 import { streamManager } from '@/lib/services/stream';
 import type { ChatActRequest } from '@/types/backend';
@@ -318,6 +323,24 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       getDefaultModelForCli(cliPreference);
     const selectedModel = normalizeModelId(cliPreference, selectedModelRaw);
 
+    // Earlier clients asked Claude for high effort through an Extended thinking toggle
+    const requestedEffort =
+      coerceString(body.reasoningEffort)?.toLowerCase() ??
+      coerceString(legacyBody['reasoning_effort'])?.toLowerCase() ??
+      (thinkingMode && cliPreference === 'claude' ? 'high' : undefined);
+    const reasoningEffort = getReasoningEffortsForModel(cliPreference, selectedModel).find(
+      (level) => level === requestedEffort,
+    );
+    if (requestedEffort && !reasoningEffort) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `${getModelDisplayName(cliPreference, selectedModel)} does not offer the "${requestedEffort}" reasoning effort`,
+        },
+        { status: 400 },
+      );
+    }
+
     const conversationId =
       coerceString(body.conversationId) ?? coerceString(legacyBody['conversation_id']);
 
@@ -427,7 +450,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           agentInstruction,
           selectedModel,
           requestId,
-          { thinkingMode, checkpointSummary: storedInstruction },
+          { reasoningEffort, checkpointSummary: storedInstruction },
         ).catch((error) => {
           console.error('[API] Failed to initialize project:', error);
         });
@@ -445,6 +468,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           agentInstruction,
           selectedModel,
           requestId,
+          reasoningEffort,
         ).catch((error) => {
           console.error('[API] Failed to initialize project:', error);
         });
@@ -465,7 +489,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           selectedModel,
           sessionId,
           requestId,
-          { thinkingMode, checkpointSummary: storedInstruction },
+          { reasoningEffort, checkpointSummary: storedInstruction },
         ).catch((error) => {
           console.error('[API] Failed to execute AI:', error);
         });
@@ -484,6 +508,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           selectedModel,
           sessionId,
           requestId,
+          reasoningEffort,
         ).catch((error) => {
           console.error('[API] Failed to execute AI:', error);
         });

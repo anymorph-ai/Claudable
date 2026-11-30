@@ -13,6 +13,7 @@ import ChatLog from '@/components/chat/ChatLog';
 import ChatInput, { type SelectedPreviewElement } from '@/components/chat/ChatInput';
 import { ChatErrorBoundary } from '@/components/ErrorBoundary';
 import { useUserRequests } from '@/hooks/useUserRequests';
+import { useReasoningEffort } from '@/hooks/useReasoningEffort';
 import { useGlobalSettings } from '@/contexts/GlobalSettingsContext';
 import { getDefaultModelForCli, getModelDisplayName } from '@/lib/constants/cliModels';
 import {
@@ -335,7 +336,11 @@ export default function ChatPage() {
   const [preferredCli, setPreferredCli] = useState<ActiveCliId>(DEFAULT_ACTIVE_CLI);
   const [selectedModel, setSelectedModel] = useState<string>(getDefaultModelForCli(DEFAULT_ACTIVE_CLI));
   const [usingGlobalDefaults, setUsingGlobalDefaults] = useState<boolean>(true);
-  const [thinkingMode, setThinkingMode] = useState<boolean>(false);
+  const {
+    effort: reasoningEffort,
+    levels: reasoningEffortLevels,
+    setEffort: setReasoningEffort,
+  } = useReasoningEffort(preferredCli, selectedModel);
   const [isUpdatingModel, setIsUpdatingModel] = useState<boolean>(false);
   const [currentRoute, setCurrentRoute] = useState<string>('/');
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -397,7 +402,7 @@ export default function ChatPage() {
         conversationId: conversationId || undefined,
         requestId,
         selectedModel,
-        thinkingMode,
+        reasoningEffort,
       };
 
       const r = await fetch(`${API_BASE}/api/chat/${projectId}/act`, {
@@ -449,7 +454,7 @@ export default function ChatPage() {
     } finally {
       setIsRunning(false);
     }
-  }, [initialPromptSent, preferredCli, conversationId, projectId, selectedModel, thinkingMode, createRequest]);
+  }, [initialPromptSent, preferredCli, conversationId, projectId, selectedModel, reasoningEffort, createRequest]);
 
   // Guarded trigger that can be called from multiple places safely
   const triggerInitialPromptIfNeeded = useCallback(() => {
@@ -1970,7 +1975,7 @@ const persistProjectPreferences = useCallback(
         conversationId: conversationId || undefined,
         requestId,
         selectedModel,
-        thinkingMode,
+        reasoningEffort,
       };
 
       // Optimistically add user message to UI BEFORE API call for instant feedback
@@ -3251,8 +3256,9 @@ const persistProjectPreferences = useCallback(
                 projectId={projectId}
                 preferredCli={preferredCli}
                 selectedModel={selectedModel}
-                thinkingMode={thinkingMode}
-                onThinkingModeChange={setThinkingMode}
+                reasoningEffort={reasoningEffort}
+                reasoningEffortLevels={reasoningEffortLevels}
+                onReasoningEffortChange={setReasoningEffort}
                 modelOptions={modelOptions}
                 onModelChange={handleModelChange}
                 modelChangeDisabled={isUpdatingModel}
