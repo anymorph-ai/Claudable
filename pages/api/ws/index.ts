@@ -19,6 +19,9 @@ export const config = {
   },
 };
 
+// GET /api/ws attaches the WebSocket server to the HTTP server. Clients then connect to
+// /api/ws/<projectId>. That socket path must not match any route: Next.js closes an
+// upgrade request whose path matches a page or API route right after the handshake.
 export default function handler(req: NextApiRequest, res: NextApiResponseWithSocket) {
   // Initialize a shared WebSocket server on the underlying HTTP server once.
   const baseSocket = res.socket as any;
@@ -71,6 +74,16 @@ export default function handler(req: NextApiRequest, res: NextApiResponseWithSoc
         }
       }
     });
+
+    // On SIGINT or SIGTERM, Next.js closes the HTTP server and exits once every connection
+    // has ended. Open sockets would keep the process alive until each browser tab closes.
+    const closeHttpServer = server.close.bind(server);
+    server.close = (callback?: (error?: Error) => void) => {
+      for (const client of wss.clients) {
+        client.terminate();
+      }
+      return closeHttpServer(callback);
+    };
 
     server.wss = wss;
     server.__ws_initialized__ = true;
