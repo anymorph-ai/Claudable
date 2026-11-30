@@ -1,6 +1,6 @@
 {
   "name": "claudable",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "description": "AI-Powered Web App Builder - Build apps with natural language using Claude Code, Codex, Gemini, and OpenCode",
   "private": true,
   "main": "index.js",
