@@ -78,7 +78,7 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
       if (!response.ok) {
         if (response.status === 401) {
           setStep('token');
-          setError('Supabase token not configured. Please add your token in Global Settings → Service Integrations.');
+          setError('Supabase token not configured. Please add your token in Global Settings → Services.');
           setOrganizations([]);
           return;
         }
@@ -356,7 +356,7 @@ export default function SupabaseModal({ isOpen, onClose, projectId, projectName,
                   className="space-y-3"
                 >
                   <p className="text-sm text-gray-600 ">
-                    Supabase Personal Access Token is not configured. Open Global Settings → Service Integrations and add your Supabase token. After saving, click the button below to retry.
+                    Supabase Personal Access Token is not configured. Open Global Settings → Services and add your Supabase token. After saving, click the button below to retry.
                   </p>
                   <div className="flex items-center justify-between text-xs text-gray-500 ">
                     <span>Need a token?</span>
