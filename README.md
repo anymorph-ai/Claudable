@@ -46,7 +46,7 @@ Describe what you want — *"Build a minimalist habit tracker with weekly analyt
 - **Instant Turbopack Preview & Auto-Dependency Sync**: Scaffolded Next.js 15 projects run with `--turbopack` for fast cold starts and HMR (`CLAUDABLE_DISABLE_TURBOPACK=1` to opt out). SHA-256 `package.json` tracking automatically installs newly added packages after AI turns.
 - **Visual Element Picker (Select to Edit)**: Click any element inside the live **Desktop / Tablet / Mobile** preview to attach its tag, selector, text, and DOM path directly to your next AI prompt.
 - **Preview Error Detection, Live Logs & Fix with AI**: Built-in dev server log drawer, automatic compile/runtime error detection, one-click **Fix with AI**, and an opt-in **Auto-fix** loop (capped at 2 attempts per error).
-- **Real-Time Token Streaming & Instant Stop**: Live token-level streaming with an Extended Thinking toggle and immediate generation cancellation at any time.
+- **Real-Time Token Streaming & Instant Stop**: Live token-level streaming, a reasoning effort picker next to the model, and immediate generation cancellation at any time.
 
 ### Code Workspace & Version Control
 - **Git Checkpoints, Inline Diff & Non-Destructive Restore**: Every AI turn automatically saves a Git checkpoint. Inspect unified commit diffs inline inside Version History and restore forward or backward safely without rewriting history.
@@ -72,14 +72,16 @@ Describe what you want — *"Build a minimalist habit tracker with weekly analyt
 
 ## Supported AI Coding Agents
 
-Claudable supports **4 AI coding agents** out of the box—switch agents or models per project anytime:
+Claudable supports **4 AI coding agents** out of the box—switch agents or models per project anytime, and pick a reasoning effort next to the model:
 
 | Agent | Featured Models | Notes |
 | --- | --- | --- |
-| **Claude Code** *(Recommended)* | Claude Fable 5.2, Opus 5.5, Sonnet 5.5 *(default)*, Haiku 5.5 | Extended Thinking toggle, multimodal images, token streaming |
+| **Claude Code** *(Recommended)* | Claude Fable 5.2, Opus 5.5, Sonnet 5.5 *(default)*, Haiku 5.5 | Reasoning effort from Low to Max, multimodal images, token streaming |
 | **Codex CLI** | Codex default *(default, uses your account's model)*, GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna | OpenAI coding agent via ChatGPT subscription or API |
 | **Gemini** | Gemini default *(default, uses your account's model)*, Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Hydrogen | Google's Antigravity CLI with Google account sign-in |
 | **OpenCode** | OpenCode default *(default, uses your OpenCode model)*, GLM-5.4, Qwen4 Max, MiniMax M3.1 Flash | Open-source agent for models from many providers |
+
+The effort menu lists the levels the selected model offers, such as Low to Ultra for GPT-6.2 Sol or Low, High, and Max for GLM-5.4. **Default** leaves the level to the agent. The account default models (Codex default, Gemini default, OpenCode default) only use the agent's level, so the menu is hidden for them. Claudable remembers the level for each model in your browser.
 
 After you install an agent, sign in from Claudable: open **Settings → AI Agents** and click **Sign in** on the agent's card, or **Connect** on the OpenCode card. Claudable runs the agent's own sign-in and opens it in your browser. The terminal commands below still work.
 

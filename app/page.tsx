@@ -5,10 +5,12 @@ import { useRouter } from 'next/navigation';
 import GlobalSettings from '@/components/settings/GlobalSettings';
 import { useGlobalSettings } from '@/contexts/GlobalSettingsContext';
 import { getDefaultModelForCli, getModelDisplayName } from '@/lib/constants/cliModels';
+import { getReasoningEffortLabel } from '@/lib/constants/reasoningEffort';
 import Image from 'next/image';
 import {
   AlertCircle,
   ArrowUp,
+  Brain,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -24,6 +26,7 @@ import {
 } from 'lucide-react';
 import type { Project as ProjectSummary } from '@/types/project';
 import { fetchCliStatusSnapshot, createCliStatusFallback } from '@/hooks/useCLI';
+import { useReasoningEffort } from '@/hooks/useReasoningEffort';
 import type { CLIStatus } from '@/types/cli';
 import {
   ACTIVE_CLI_MODEL_OPTIONS,
@@ -124,6 +127,11 @@ export default function HomePage() {
   }, [sanitizeAssistant, normalizeModelForAssistant]);
   const [selectedAssistant, setSelectedAssistant] = useState<ActiveCliId>(DEFAULT_ASSISTANT);
   const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL);
+  const {
+    effort: reasoningEffort,
+    levels: reasoningEffortLevels,
+    setEffort: setReasoningEffort,
+  } = useReasoningEffort(selectedAssistant, selectedModel);
   const [usingGlobalDefaults, setUsingGlobalDefaults] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [cliStatus, setCLIStatus] = useState<CLIStatus>({});
@@ -212,6 +220,7 @@ export default function HomePage() {
   }, []);
   const [showAssistantDropdown, setShowAssistantDropdown] = useState(false);
   const [showModelDropdown, setShowModelDropdown] = useState(false);
+  const [showEffortDropdown, setShowEffortDropdown] = useState(false);
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [uploadedImages, setUploadedImages] = useState<{ id: string; name: string; url: string; path: string; file?: File }[]>([]);
   const [isUploading, setIsUploading] = useState(false);
@@ -222,6 +231,7 @@ export default function HomePage() {
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const assistantDropdownRef = useRef<HTMLDivElement>(null);
   const modelDropdownRef = useRef<HTMLDivElement>(null);
+  const effortDropdownRef = useRef<HTMLDivElement>(null);
 
   // Grow the prompt box with its content up to the max height
   useEffect(() => {
@@ -265,6 +275,11 @@ export default function HomePage() {
       const modelEl = modelDropdownRef.current;
       if (modelEl && !modelEl.contains(target)) {
         setShowModelDropdown(false);
+      }
+
+      const effortEl = effortDropdownRef.current;
+      if (effortEl && !effortEl.contains(target)) {
+        setShowEffortDropdown(false);
       }
     };
 
@@ -648,7 +663,8 @@ export default function HomePage() {
               images: imageData,
               isInitialPrompt: true,
               cliPreference: selectedAssistant,
-              selectedModel
+              selectedModel,
+              reasoningEffort
             })
           });
           
@@ -1135,6 +1151,46 @@ export default function HomePage() {
                       </div>
                     )}
                   </div>
+
+                  {/* Reasoning Effort Selector */}
+                  {reasoningEffortLevels.length > 0 && (
+                    <div className="relative" ref={effortDropdownRef}>
+                      <button
+                        type="button"
+                        onClick={() => setShowEffortDropdown((current) => !current)}
+                        aria-haspopup="menu"
+                        aria-expanded={showEffortDropdown}
+                        aria-label={`Reasoning effort: ${getReasoningEffortLabel(reasoningEffort)}`}
+                        title="Reasoning effort"
+                        className="flex h-8 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900"
+                      >
+                        <Brain className="h-4 w-4 text-gray-500" />
+                        <span className="whitespace-nowrap">{getReasoningEffortLabel(reasoningEffort)}</span>
+                        <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
+                      </button>
+
+                      {showEffortDropdown && (
+                        <div role="menu" className="absolute left-0 top-full z-50 mt-1.5 min-w-[180px] rounded-xl border border-gray-200 bg-white p-1 shadow-popover">
+                          {[undefined, ...reasoningEffortLevels].map((level) => (
+                            <button
+                              key={level ?? 'default'}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={level === reasoningEffort}
+                              onClick={() => {
+                                setReasoningEffort(level);
+                                setShowEffortDropdown(false);
+                              }}
+                              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-gray-800 transition-colors hover:bg-gray-100"
+                            >
+                              <span className="flex-1 whitespace-nowrap">{getReasoningEffortLabel(level)}</span>
+                              {level === reasoningEffort && <Check className="h-4 w-4 text-gray-900" />}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Send Button */}
                   <button

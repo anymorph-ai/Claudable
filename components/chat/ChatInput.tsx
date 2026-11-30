@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { ACTIVE_CLI_ICON_MAP, type ActiveCliId } from '@/lib/utils/cliOptions';
+import { getReasoningEffortLabel, type ReasoningEffort } from '@/lib/constants/reasoningEffort';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
@@ -57,8 +58,9 @@ interface ChatInputProps {
   projectId?: string;
   preferredCli?: string;
   selectedModel?: string;
-  thinkingMode?: boolean;
-  onThinkingModeChange?: (enabled: boolean) => void;
+  reasoningEffort?: ReasoningEffort;
+  reasoningEffortLevels?: ReasoningEffort[];
+  onReasoningEffortChange?: (effort: ReasoningEffort | undefined) => void;
   modelOptions?: ModelPickerOption[];
   onModelChange?: (option: ModelPickerOption) => void;
   modelChangeDisabled?: boolean;
@@ -78,8 +80,9 @@ export default function ChatInput({
   projectId,
   preferredCli = 'claude',
   selectedModel = '',
-  thinkingMode = false,
-  onThinkingModeChange,
+  reasoningEffort,
+  reasoningEffortLevels = [],
+  onReasoningEffortChange,
   modelOptions = [],
   onModelChange,
   modelChangeDisabled = false,
@@ -95,15 +98,17 @@ export default function ChatInput({
   const [isUploading, setIsUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'model' | 'effort' | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const effortRef = useRef<HTMLDivElement>(null);
   const submissionLockRef = useRef(false);
   const promptHistoryRef = useRef<string[]>([]);
   const historyIndexRef = useRef<number>(-1);
   const draftBeforeHistoryRef = useRef<string>('');
-  const showThinkingToggle = preferredCli === 'claude' && typeof onThinkingModeChange === 'function';
+  const showEffortPicker = reasoningEffortLevels.length > 0 && typeof onReasoningEffortChange === 'function';
+  const effortLabel = getReasoningEffortLabel(reasoningEffort);
 
   const modelOptionsForCli = useMemo(
     () => modelOptions.filter(option => option.cli === preferredCli),
@@ -122,18 +127,19 @@ export default function ChatInput({
   const isPickerDisabled =
     (cliChangeDisabled || !onCliChange) && (modelChangeDisabled || !onModelChange);
 
-  // Close the agent and model menu on outside click or Escape
+  // Close the open menu on outside click or Escape
   useEffect(() => {
-    if (!isPickerOpen) return;
+    if (!openMenu) return;
+    const menuRef = openMenu === 'model' ? pickerRef : effortRef;
 
     const handlePointerDown = (event: MouseEvent) => {
-      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) {
-        setIsPickerOpen(false);
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpenMenu(null);
       }
     };
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsPickerOpen(false);
+        setOpenMenu(null);
       }
     };
 
@@ -143,7 +149,7 @@ export default function ChatInput({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isPickerOpen]);
+  }, [openMenu]);
 
   useEffect(() => {
     if (!disabled && !cliChangeDisabled && !modelChangeDisabled) {
@@ -523,32 +529,15 @@ export default function ChatInput({
           </>
         )}
 
-        {showThinkingToggle && (
-          <button
-            type="button"
-            onClick={() => onThinkingModeChange?.(!thinkingMode)}
-            aria-pressed={thinkingMode}
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-              thinkingMode
-                ? 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200'
-                : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
-            }`}
-            title="Extended Thinking: deeper reasoning for complex architecture & debugging"
-            aria-label="Extended thinking"
-          >
-            <Brain className="h-4 w-4" />
-          </button>
-        )}
-
         <div className="ml-auto flex min-w-0 items-center gap-1">
           {/* Agent and model menu */}
           <div className="relative min-w-0 max-w-[180px]" ref={pickerRef}>
             <button
               type="button"
-              onClick={() => setIsPickerOpen((open) => !open)}
+              onClick={() => setOpenMenu((menu) => (menu === 'model' ? null : 'model'))}
               disabled={isPickerDisabled}
               aria-haspopup="menu"
-              aria-expanded={isPickerOpen}
+              aria-expanded={openMenu === 'model'}
               className="flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
               title={`${selectedCliOption?.name ?? preferredCli} · ${pickerLabel}`}
             >
@@ -563,7 +552,7 @@ export default function ChatInput({
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-400" />
             </button>
 
-            {isPickerOpen && (
+            {openMenu === 'model' && (
               <div role="menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[420px] w-64 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-popover">
                 <p className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-gray-500">Agent</p>
                 {cliOptions.map((option) => (
@@ -610,7 +599,7 @@ export default function ChatInput({
                       disabled={!option.available || modelChangeDisabled || !onModelChange}
                       onClick={() => {
                         onModelChange?.(option);
-                        setIsPickerOpen(false);
+                        setOpenMenu(null);
                         requestAnimationFrame(() => textareaRef.current?.focus());
                       }}
                       className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-gray-800 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
@@ -627,6 +616,47 @@ export default function ChatInput({
               </div>
             )}
           </div>
+
+          {showEffortPicker && (
+            <div className="relative shrink-0" ref={effortRef}>
+              <button
+                type="button"
+                onClick={() => setOpenMenu((menu) => (menu === 'effort' ? null : 'effort'))}
+                aria-haspopup="menu"
+                aria-expanded={openMenu === 'effort'}
+                aria-label={`Reasoning effort: ${effortLabel}`}
+                className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900"
+                title="Reasoning effort"
+              >
+                <Brain className="h-3.5 w-3.5 shrink-0" />
+                <span>{effortLabel}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+              </button>
+
+              {openMenu === 'effort' && (
+                <div role="menu" className="absolute bottom-full right-0 z-50 mb-2 w-44 rounded-xl border border-gray-200 bg-white p-1 shadow-popover">
+                  <p className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-gray-500">Effort</p>
+                  {[undefined, ...reasoningEffortLevels].map((level) => (
+                    <button
+                      key={level ?? 'default'}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={level === reasoningEffort}
+                      onClick={() => {
+                        onReasoningEffortChange?.(level);
+                        setOpenMenu(null);
+                        requestAnimationFrame(() => textareaRef.current?.focus());
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-gray-800 transition-colors hover:bg-gray-100"
+                    >
+                      <span className="flex-1">{getReasoningEffortLabel(level)}</span>
+                      {level === reasoningEffort && <Check className="h-4 w-4 shrink-0 text-gray-900" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {isRunning && onStop ? (
             <button
