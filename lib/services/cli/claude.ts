@@ -1017,6 +1017,10 @@ export async function executeClaude(
         if (skipStreamedText) {
           completedStreamSessions.delete(sessionKey);
         }
+        // The Agent SDK sends the assistant message before the stream's message_stop, so the answer
+        // takes over the streamed message's id and replaces it instead of adding a second row
+        const openStream = assistantStreamStates.get(sessionKey);
+        const streamToFinish = openStream?.hasSentUpdate && !openStream.finalized ? openStream : undefined;
 
         // Assistant message
         const assistantMessage = message.message;
@@ -1100,6 +1104,7 @@ export async function executeClaude(
         // Save message to DB
         if (content) {
           const savedMessage = await createMessage({
+            id: streamToFinish?.messageId,
             projectId,
             role: 'assistant',
             messageType: 'chat',
@@ -1108,11 +1113,15 @@ export async function executeClaude(
             // Claude SDK session ID is stored in project.activeClaudeSessionId
             cliSource: 'claude',
           });
+          if (streamToFinish) {
+            // message_stop then has nothing left to save
+            streamToFinish.finalized = true;
+          }
 
           // Send via SSE in real-time
           streamManager.publish(projectId, {
             type: 'message',
-            data: serializeMessage(savedMessage, { requestId }),
+            data: serializeMessage(savedMessage, { requestId, isStreaming: false, isFinal: true }),
           });
         }
       } else if (message.type === 'result') {
