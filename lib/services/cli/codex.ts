@@ -115,7 +115,10 @@ async function ensureProjectPath(projectId: string, projectPath: string): Promis
   return absolute;
 }
 
-function summarizeApplyPatch(payload: CodexEvent['msg']): { content: string; metadata: Record<string, unknown> } {
+function summarizeApplyPatch(
+  payload: CodexEvent['msg'],
+  repoPath: string,
+): { content: string; metadata: Record<string, unknown> } {
   const changes = payload?.changes;
   const files: string[] = [];
   if (Array.isArray(changes)) {
@@ -131,7 +134,10 @@ function summarizeApplyPatch(payload: CodexEvent['msg']): { content: string; met
     }
   }
 
-  const unique = Array.from(new Set(files));
+  // Codex reports absolute paths, the chat shows them relative to the project
+  const unique = Array.from(new Set(files)).map((file) =>
+    path.isAbsolute(file) ? path.relative(repoPath, file) : file,
+  );
   const summary =
     unique.length === 0
       ? 'Applied file changes'
@@ -145,6 +151,7 @@ function summarizeApplyPatch(payload: CodexEvent['msg']): { content: string; met
       cli_type: 'codex',
       tool_name: 'Edit',
       files: unique,
+      filePath: unique.length > 1 ? `${unique.length} files` : unique[0],
     },
   };
 }
@@ -355,6 +362,7 @@ async function dispatchToolMessage(
   metadata: Record<string, unknown>,
   requestId?: string,
   options: {
+    id?: string;
     messageType?: 'tool_use' | 'tool_result';
     persist?: boolean;
     isStreaming?: boolean;
@@ -366,7 +374,7 @@ async function dispatchToolMessage(
     return;
   }
 
-  const { messageType = 'tool_use', persist = true, isStreaming = false, streamedToolHashes } = options;
+  const { id, messageType = 'tool_use', persist = true, isStreaming = false, streamedToolHashes } = options;
 
   // Enhanced duplicate detection for tool messages
   const toolHash = encodeHash(`${messageType}:${trimmedContent}:${JSON.stringify(metadata)}`).substring(0, 16);
@@ -398,6 +406,7 @@ async function dispatchToolMessage(
       isTransientToolMessage: true,
     };
     const realtime = createRealtimeMessage({
+      id,
       projectId,
       role: 'tool',
       messageType,
@@ -416,6 +425,7 @@ async function dispatchToolMessage(
   await persistMessage(
     projectId,
     {
+      id,
       role: 'tool',
       messageType,
       content: trimmedContent,
@@ -587,7 +597,8 @@ async function executeCodex(
   });
 
   const rl = readline.createInterface({ input: child.stdout });
-  const activeCommands = new Map<string, { command?: string }>();
+  // The running row and its result share one message id so the result replaces the row
+  const activeCommands = new Map<string, { command?: string; messageId: string }>();
   const thinkingSegments: string[] = [];
   let agentBuffer = '';
   let hasCompleted = false;
@@ -688,9 +699,11 @@ async function executeCodex(
   };
 
   const emitCommandStart = async (item: Record<string, unknown>) => {
+    await flushAssistantMessage();
     const id = pickFirstString(item.id) ?? randomUUID();
     const command = pickFirstString(item.command);
-    activeCommands.set(id, { command });
+    const messageId = randomUUID();
+    activeCommands.set(id, { command, messageId });
     const label = command ? `Running: ${command}` : 'Running command';
     await dispatchToolMessage(
       projectId,
@@ -702,11 +715,12 @@ async function executeCodex(
         status: pickFirstString(item.status) ?? 'in_progress',
       },
       requestId,
-      { persist: false, isStreaming: true, streamedToolHashes },
+      { id: messageId, persist: false, isStreaming: true, streamedToolHashes },
     );
   };
 
   const emitCommandResult = async (item: Record<string, unknown>) => {
+    await flushAssistantMessage();
     const id = pickFirstString(item.id);
     const tracked = id ? activeCommands.get(id) : undefined;
     if (id) {
@@ -746,14 +760,16 @@ async function executeCodex(
         is_error: isError ? true : undefined,
       },
       requestId,
-      { messageType: 'tool_result', streamedToolHashes },
+      { id: tracked?.messageId, messageType: 'tool_result', streamedToolHashes },
     );
   };
 
   const emitFileChange = async (item: Record<string, unknown>) => {
-    const { content, metadata } = summarizeApplyPatch({
-      changes: item.changes as Record<string, unknown> | Array<Record<string, unknown>>,
-    });
+    await flushAssistantMessage();
+    const { content, metadata } = summarizeApplyPatch(
+      { changes: item.changes as Record<string, unknown> | Array<Record<string, unknown>> },
+      repoPath,
+    );
     const status = pickFirstString(item.status) ?? 'completed';
     const isError = status === 'failed';
 
@@ -783,6 +799,7 @@ async function executeCodex(
   };
 
   const emitTodoListUpdate = async (record: Record<string, unknown>, phase: TodoListPhase) => {
+    await flushAssistantMessage();
     const rawItems = extractTodoListItems(record);
     const items = normalizeTodoListItems(rawItems);
     const content = buildTodoListContent(items, phase);

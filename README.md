@@ -186,15 +186,15 @@ npm run check-cli        # Verify installed Claude CLI environment
 
 ### GitHub
 1. **Get Token**: [GitHub Personal Access Tokens](https://github.com/settings/tokens) → Generate new token (classic) → select `repo` scope
-2. **Connect**: Settings → Service Integrations → GitHub → enter token → create or link a repository
+2. **Connect**: Settings → Services → GitHub → Add token, then create a repository from the Services tab of the project's settings
 
 ### Vercel
 1. **Get Token**: [Vercel Account Settings](https://vercel.com/account/tokens) → Create Token
-2. **Connect**: Settings → Service Integrations → Vercel → enter token → deploy in one click
+2. **Connect**: Settings → Services → Vercel → Add token, then connect Vercel from the Services tab of the project's settings and deploy with **Publish**. Connect GitHub first, because Vercel deploys from the project's repository.
 
 ### Supabase
-1. **Get Credentials**: [Supabase Dashboard](https://supabase.com/dashboard) → Your Project → Settings → API
-2. **Connect**: Provide your Project URL, Anon Key, and Service Role Key in Settings → Service Integrations
+1. **Get Token**: [Supabase Access Tokens](https://supabase.com/dashboard/account/tokens) → Generate new token
+2. **Connect**: Settings → Services → Supabase → Add token, then create a Supabase project from the Services tab of the project's settings. Claudable adds the Supabase URL and keys to the project's environment variables.
 
 ## Troubleshooting
 

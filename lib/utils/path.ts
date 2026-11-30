@@ -3,6 +3,13 @@
  */
 
 /**
+ * Whether the text starts like an absolute path (POSIX, backslash or Windows drive such as C:\)
+ */
+export function isAbsolutePath(text: string): boolean {
+  return text.startsWith('/') || text.startsWith('\\') || /^[A-Za-z]:[\\\/]/.test(text);
+}
+
+/**
  * Converts an absolute file path to a project-relative path
  * Removes the system path prefix and shows only the path relative to the project root
  *
@@ -21,13 +28,7 @@ export function toRelativePath(absolutePath: string): string {
     return absolutePath;
   }
 
-  // Check if this is an absolute path
-  const isAbsolutePath =
-    absolutePath.startsWith('/') ||
-    absolutePath.startsWith('\\') ||
-    /^[A-Za-z]:[\\\/]/.test(absolutePath); // Windows path like C:\
-
-  if (!isAbsolutePath) {
+  if (!isAbsolutePath(absolutePath)) {
     // Handle relative paths - check for user project directory pattern
     // Pattern: data/projects/project-{id}/...
     const userProjectPattern = /^data\/projects\/project-[^\/]+\/(.*)/;

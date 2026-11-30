@@ -138,8 +138,6 @@ export function GeneralSettings({
   return (
     <div className="p-6 space-y-6">
       <div>
-        <h3 className="text-lg font-medium text-gray-900 mb-4">General Settings</h3>
-
         {!isProjectScoped ? (
           <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
             Select a project to edit its general settings.

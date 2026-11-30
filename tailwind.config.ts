@@ -41,6 +41,16 @@ const config: Config = {
         composer: '0 1px 2px rgba(28, 27, 25, 0.04), 0 12px 32px -12px rgba(28, 27, 25, 0.14)',
         popover: '0 1px 2px rgba(28, 27, 25, 0.06), 0 12px 28px -8px rgba(28, 27, 25, 0.18)',
       },
+      keyframes: {
+        'fade-in': {
+          from: { opacity: '0' },
+          to: { opacity: '1' },
+        },
+      },
+      animation: {
+        // Loading placeholders stay invisible for short waits and fade in only when loading takes longer
+        'delayed-fade-in': 'fade-in 200ms ease-out 800ms both',
+      },
     },
   },
   plugins: [],

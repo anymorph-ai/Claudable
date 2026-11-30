@@ -150,8 +150,8 @@ export default function VercelProjectModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+    <div className="fixed inset-0 bg-gray-900/30 backdrop-blur-[2px] flex items-center justify-center z-50">
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-xl p-6 w-full max-w-md mx-4">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-semibold text-gray-900 ">
             Connect to Vercel
@@ -187,7 +187,7 @@ export default function VercelProjectModal({
               disabled={isLoading}
             />
             {isAvailable === true && vercelProjectName.trim() && (
-              <p className="text-sm text-green-600 mt-1">✓ Ready to create project</p>
+              <p className="text-sm text-gray-500 mt-1">Name is available</p>
             )}
           </div>
 
@@ -246,7 +246,7 @@ export default function VercelProjectModal({
             </button>
             <button
               type="submit"
-              className="flex-1 px-4 py-2 bg-black text-white rounded-md hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="flex-1 px-4 py-2 bg-gray-900 text-white rounded-md hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               disabled={isLoading || !vercelProjectName.trim()}
             >
               {isLoading ? 'Connecting...' : 'Connect'}

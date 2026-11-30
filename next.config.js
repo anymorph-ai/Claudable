@@ -14,9 +14,10 @@ const nextConfig = {
     scrollRestoration: true,
     optimizePackageImports: ['lucide-react', 'react-icons', 'framer-motion'],
   },
-  // Inject project root path as environment variable
+  // Inject project root path and app version as environment variables
   env: {
     NEXT_PUBLIC_PROJECT_ROOT: process.cwd(),
+    NEXT_PUBLIC_APP_VERSION: require('./package.json').version,
   },
   // Add webpack configuration to handle server-side code properly
   webpack: (config, { isServer }) => {

@@ -3,8 +3,7 @@
  * Main settings modal with tabs
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { FaCog, FaRobot, FaLock, FaPlug } from 'react-icons/fa';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Bot, Lock, Plug, Settings } from 'lucide-react';
 import { SettingsModal } from './SettingsModal';
 import { GeneralSettings } from './GeneralSettings';
 import { AIAssistantSettings } from './AIAssistantSettings';
@@ -42,29 +41,29 @@ export function ProjectSettings({
         {
           id: 'general' as SettingsTab,
           label: 'General',
-          icon: <span className="w-4 h-4 inline-flex"><FaCog /></span>,
+          icon: <Settings className="h-4 w-4" />,
           hidden: !isProjectScoped,
         },
         {
           id: 'knowledge' as SettingsTab,
           label: 'Knowledge',
-          icon: <span className="w-4 h-4 inline-flex"><BookOpen className="w-4 h-4" /></span>,
+          icon: <BookOpen className="h-4 w-4" />,
           hidden: !isProjectScoped,
         },
         {
           id: 'ai-assistant' as SettingsTab,
           label: 'Agent',
-          icon: <span className="w-4 h-4 inline-flex"><FaRobot /></span>,
+          icon: <Bot className="h-4 w-4" />,
         },
         {
           id: 'environment' as SettingsTab,
           label: 'Envs',
-          icon: <span className="w-4 h-4 inline-flex"><FaLock /></span>,
+          icon: <Lock className="h-4 w-4" />,
         },
         {
           id: 'services' as SettingsTab,
           label: 'Services',
-          icon: <span className="w-4 h-4 inline-flex"><FaPlug /></span>,
+          icon: <Plug className="h-4 w-4" />,
         },
       ].filter(tab => !('hidden' in tab) || !tab.hidden),
     [isProjectScoped]
@@ -90,20 +89,17 @@ export function ProjectSettings({
     {
       id: 'ai-assistant' as SettingsTab,
       label: 'Agent',
-      icon: <span className="w-4 h-4 inline-flex"><FaRobot /></span>,
+      icon: <Bot className="h-4 w-4" />,
     },
   ];
 
   return (
     <>
+    {/* The drawer hides while Global Settings is open and returns when it closes */}
     <SettingsModal
-      isOpen={isOpen}
+      isOpen={isOpen && !showGlobalSettings}
       onClose={onClose}
       title="Project Settings"
-      icon={<svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-      </svg>}
     >
         <div className="flex h-full">
           {/* Sidebar Tabs */}
@@ -154,11 +150,7 @@ export function ProjectSettings({
           {activeTab === 'services' && (
             <ServiceSettings 
               projectId={projectId} 
-              onOpenGlobalSettings={() => {
-                // Open Global Settings with services tab
-                setShowGlobalSettings(true);
-                onClose(); // Close current modal
-              }}
+              onOpenGlobalSettings={() => setShowGlobalSettings(true)}
             />
           )}
         </div>
@@ -169,10 +161,7 @@ export function ProjectSettings({
     {showGlobalSettings && (
       <GlobalSettings 
         isOpen={showGlobalSettings}
-        onClose={() => {
-          setShowGlobalSettings(false);
-          // Note: We could reopen ProjectSettings here if needed
-        }}
+        onClose={() => setShowGlobalSettings(false)}
         initialTab="services"
       />
     )}

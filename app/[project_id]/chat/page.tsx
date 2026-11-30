@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState, useRef, useCallback, useMemo, useDeferredValue, type ChangeEvent, type CSSProperties, type KeyboardEvent, type UIEvent } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo, useDeferredValue, type ChangeEvent, type KeyboardEvent, type UIEvent } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { MotionDiv } from '@/lib/motion';
-import { useRouter, useSearchParams, useParams } from 'next/navigation';
+import { notFound, useRouter, useSearchParams, useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { FaCog, FaFolder, FaFolderOpen, FaFile, FaFileCode, FaCss3Alt, FaHtml5, FaJs, FaReact, FaPython, FaDocker, FaMarkdown, FaDatabase, FaPhp, FaJava, FaRust, FaVuejs, FaLock, FaChevronRight, FaChevronDown } from 'react-icons/fa';
@@ -34,13 +34,6 @@ const ProjectSettings = dynamic(
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
-// Claudable symbol rendered in the brand coral through a CSS mask
-const BRAND_SYMBOL_STYLE: CSSProperties = {
-  backgroundColor: '#DE7356',
-  mask: 'url(/Symbol_white.png) no-repeat center/contain',
-  WebkitMask: 'url(/Symbol_white.png) no-repeat center/contain',
-};
-
 // Keep user-typed preview routes on the preview server's origin
 const resolvePreviewRoute = (previewBase: string, route: string): string => {
   try {
@@ -54,9 +47,6 @@ const resolvePreviewRoute = (previewBase: string, route: string): string => {
     return previewBase;
   }
 };
-
-const PREVIEW_GLOW =
-  'radial-gradient(60% 50% at 50% 100%, rgba(222, 115, 86, 0.16) 0%, rgba(222, 115, 86, 0.06) 45%, rgba(222, 115, 86, 0) 75%)';
 
 const CLI_LABELS = ACTIVE_CLI_NAME_MAP;
 
@@ -232,6 +222,7 @@ export default function ChatPage() {
   } = useUserRequests({ projectId });
   
   const [projectName, setProjectName] = useState<string>('');
+  const [projectMissing, setProjectMissing] = useState(false);
   const [projectDescription, setProjectDescription] = useState<string>('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewUrlRef = useRef<string | null>(null);
@@ -269,7 +260,6 @@ export default function ChatPage() {
 
   // Track active optimistic messages by requestId
   const optimisticMessagesRef = useRef<Map<string, any>>(new Map());
-  const [mode, setMode] = useState<'act' | 'chat'>('act');
   const [isRunning, setIsRunning] = useState(false);
   const [isSseFallbackActive, setIsSseFallbackActive] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
@@ -334,7 +324,7 @@ export default function ChatPage() {
   const [deploymentStatus, setDeploymentStatus] = useState<'idle' | 'deploying' | 'ready' | 'error'>('idle');
   const deployPollRef = useRef<NodeJS.Timeout | null>(null);
   const [isStartingPreview, setIsStartingPreview] = useState(false);
-  const [previewInitializationMessage, setPreviewInitializationMessage] = useState('Starting development server...');
+  const [previewStartFailed, setPreviewStartFailed] = useState(false);
   const [cliStatuses, setCliStatuses] = useState<Record<string, CliStatusSnapshot>>({});
   const [conversationId, setConversationId] = useState<string>(() => {
     if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
@@ -418,7 +408,7 @@ export default function ChatPage() {
 
       if (!r.ok) {
         const errorText = await r.text();
-        console.error('❌ API Error:', errorText);
+        console.error('API Error:', errorText);
         setInitialPromptSent(false);
         return;
       }
@@ -447,7 +437,7 @@ export default function ChatPage() {
           ? result.user_message_id
           : '';
 
-      createRequest(resolvedRequestId, userMessageId, initialPrompt, 'act');
+      createRequest(resolvedRequestId, userMessageId, initialPrompt);
       setPrompt('');
 
       const newUrl = new URL(window.location.href);
@@ -739,8 +729,6 @@ const persistProjectPreferences = useCallback(
     setDeploymentStatus('deploying');
     setDeploymentId(depId);
     
-    console.log('🔍 Monitoring deployment:', depId);
-    
     deployPollRef.current = setInterval(async () => {
       try {
         const r = await fetch(`${API_BASE}/api/projects/${projectId}/vercel/deployment/current`);
@@ -759,12 +747,9 @@ const persistProjectPreferences = useCallback(
         
         // Stop polling if no active deployment (completed)
         if (!data.has_deployment) {
-          console.log('🔍 Deployment completed - no active deployment');
-
           // Set final deployment URL
           if (data.last_deployment_url) {
             const url = String(data.last_deployment_url).startsWith('http') ? data.last_deployment_url : `https://${data.last_deployment_url}`;
-            console.log('🔍 Deployment complete! URL:', url);
             setPublishedUrl(url);
             setDeploymentStatus('ready');
           } else {
@@ -784,18 +769,13 @@ const persistProjectPreferences = useCallback(
         // If there is an active deployment
         const status = data.status;
         
-        // Log only status changes
-        if (status && status !== 'QUEUED') {
-          console.log('🔍 Deployment status:', status);
-        }
-        
         // Check if deployment is ready or failed
         const isReady = status === 'READY';
         const isBuilding = status === 'BUILDING' || status === 'QUEUED';
         const isError = status === 'ERROR';
         
         if (isError) {
-          console.error('🔍 Deployment failed:', status);
+          console.error('Deployment failed:', status);
           setDeploymentStatus('error');
           
           // End publish loading state
@@ -815,7 +795,6 @@ const persistProjectPreferences = useCallback(
         
         if (isReady && data.deployment_url) {
           const url = String(data.deployment_url).startsWith('http') ? data.deployment_url : `https://${data.deployment_url}`;
-          console.log('🔍 Deployment complete! URL:', url);
           setPublishedUrl(url);
           setDeploymentStatus('ready');
           
@@ -832,7 +811,7 @@ const persistProjectPreferences = useCallback(
           setDeploymentStatus('deploying');
         }
       } catch (error) {
-        console.error('🔍 Polling error:', error);
+        console.error('Polling error:', error);
       }
     }, 1000); // Changed to 1 second interval
   }, [projectId]);
@@ -852,7 +831,6 @@ const persistProjectPreferences = useCallback(
           setPublishLoading(false);
           setShowPublishPanel(true);
           startDeploymentPolling(data.deployment_id);
-          console.log('🔍 Resuming deployment monitoring:', data.deployment_id);
         }
       }
     } catch (e) {
@@ -861,35 +839,31 @@ const persistProjectPreferences = useCallback(
   }, [projectId, startDeploymentPolling]);
 
   const start = useCallback(async () => {
-    const timers: ReturnType<typeof setTimeout>[] = [];
+    setIsStartingPreview(true);
+    setPreviewStartFailed(false);
     try {
-      setIsStartingPreview(true);
-      setPreviewInitializationMessage('Starting development server...');
-
-      timers.push(setTimeout(() => setPreviewInitializationMessage('Installing dependencies...'), 1200));
-      timers.push(setTimeout(() => setPreviewInitializationMessage('Building your application...'), 3000));
-
       const r = await fetch(`${API_BASE}/api/projects/${projectId}/preview/start`, { method: 'POST' });
-      timers.forEach(clearTimeout);
-      if (!r.ok) {
-        console.error('Failed to start preview:', r.statusText);
-        setPreviewInitializationMessage('Failed to start preview');
-        setTimeout(() => setIsStartingPreview(false), 1200);
+      const payload = await r.json().catch(() => null);
+      const data = payload?.data ?? {};
+
+      // The start call also returns when the dev server crashed during startup
+      if (!r.ok || data.status === 'error' || data.status === 'stopped') {
+        setPreviewUrl(null);
+        setPreviewLogs(Array.isArray(data.logs) ? data.logs : []);
+        setPreviewError(data.lastError || payload?.error || 'The development server stopped during startup.');
+        setPreviewStartFailed(true);
         return;
       }
-      const payload = await r.json();
-      const data = payload?.data ?? payload ?? {};
 
-      setPreviewInitializationMessage('Preview ready!');
       setPreviewUrl(typeof data.url === 'string' ? data.url : null);
       setPreviewError(typeof data.lastError === 'string' && data.lastError ? data.lastError : null);
-      setIsStartingPreview(false);
       setCurrentRoute('/'); // Reset to root route when starting
     } catch (error) {
-      timers.forEach(clearTimeout);
       console.error('Error starting preview:', error);
-      setPreviewInitializationMessage('An error occurred');
-      setTimeout(() => setIsStartingPreview(false), 1200);
+      setPreviewError(error instanceof Error ? error.message : 'Failed to start preview');
+      setPreviewStartFailed(true);
+    } finally {
+      setIsStartingPreview(false);
     }
   }, [projectId]);
 
@@ -1592,12 +1566,12 @@ const persistProjectPreferences = useCallback(
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.warn('⚠️ Failed to start dependency installation:', errorText);
+        console.warn('Failed to start dependency installation:', errorText);
         // allow retry on next attempt if initial trigger failed
         installTriggeredRef.current = false;
       }
     } catch (error) {
-      console.error('❌ Error starting dependency installation:', error);
+      console.error('Error starting dependency installation:', error);
       // allow retry if network error
       installTriggeredRef.current = false;
     }
@@ -1605,13 +1579,10 @@ const persistProjectPreferences = useCallback(
 
   const loadSettings = useCallback(async (projectSettings?: { cli?: string; model?: string }) => {
     try {
-      console.log('🔧 loadSettings called with project settings:', projectSettings);
-
       const hasCliSet = projectSettings?.cli || preferredCli;
       const hasModelSet = projectSettings?.model || selectedModel;
 
       if (!hasCliSet || !hasModelSet) {
-        console.log('⚠️ Missing CLI or model, loading global settings');
         const globalResponse = await fetch(`${API_BASE}/api/settings/global`);
         if (globalResponse.ok) {
           const globalSettings = await globalResponse.json();
@@ -1619,7 +1590,6 @@ const persistProjectPreferences = useCallback(
           const cliToUse = sanitizeCli(hasCliSet || defaultCli);
 
           if (!hasCliSet) {
-            console.log('🔄 Setting CLI from global:', cliToUse);
             updatePreferredCli(cliToUse);
           }
 
@@ -1655,6 +1625,10 @@ const persistProjectPreferences = useCallback(
   const loadProjectInfo = useCallback(async (): Promise<{ cli?: string; model?: string; status?: ProjectStatus }> => {
     try {
       const r = await fetch(`${API_BASE}/api/projects/${projectId}`);
+      if (r.status === 404) {
+        setProjectMissing(true);
+        return {};
+      }
       if (!r.ok) {
         setProjectName(`Project ${projectId.slice(0, 8)}`);
         setProjectDescription('');
@@ -1680,11 +1654,6 @@ const persistProjectPreferences = useCallback(
           : typeof project?.selected_model === 'string'
           ? project.selected_model
           : undefined;
-
-      console.log('📋 Loading project info:', {
-        preferredCli: rawPreferredCli,
-        selectedModel: rawSelectedModel,
-      });
 
       setProjectName(project.name || `Project ${projectId.slice(0, 8)}`);
 
@@ -1795,20 +1764,9 @@ const persistProjectPreferences = useCallback(
   // Stable message handlers with useCallback to prevent reassignment
   const createStableMessageHandlers = useCallback(() => {
     const addMessage = (message: any) => {
-      console.log('🔄 [StableHandler] Adding message via stable handler:', {
-        messageId: message.id,
-        role: message.role,
-        isOptimistic: message.isOptimistic,
-        requestId: message.requestId
-      });
-
       // Track optimistic messages by requestId
       if (message.isOptimistic && message.requestId) {
         optimisticMessagesRef.current.set(message.requestId, message);
-        console.log('🔄 [StableHandler] Tracking optimistic message:', {
-          requestId: message.requestId,
-          tempId: message.id
-        });
       }
 
       // Also call the current handlers if they exist
@@ -1818,17 +1776,11 @@ const persistProjectPreferences = useCallback(
     };
 
     const removeMessage = (messageId: string) => {
-      console.log('🔄 [StableHandler] Removing message via stable handler:', messageId);
-
       // Remove from optimistic messages tracking if it's an optimistic message
       const optimisticMessage = Array.from(optimisticMessagesRef.current.values())
         .find(msg => msg.id === messageId);
       if (optimisticMessage && optimisticMessage.requestId) {
         optimisticMessagesRef.current.delete(optimisticMessage.requestId);
-        console.log('🔄 [StableHandler] Removed optimistic message tracking:', {
-          requestId: optimisticMessage.requestId,
-          tempId: messageId
-        });
       }
 
       // Also call the current handlers if they exist
@@ -1906,23 +1858,16 @@ const persistProjectPreferences = useCallback(
       finalMessage = `${elementContext}\n\n${finalMessage}`.trim();
     }
 
-    // Add additional instructions in Chat Mode
-    if (mode === 'chat') {
-      finalMessage = finalMessage + "\n\nDo not modify code, only answer to the user's request.";
-    }
-
     // Create request fingerprint for deduplication
     const requestFingerprint = JSON.stringify({
       message: finalMessage.trim(),
       imageCount: imagesToUse.length,
       cliPreference: preferredCli,
       model: selectedModel,
-      mode
     });
 
     // Check for duplicate pending requests
     if (pendingRequestsRef.current.has(requestFingerprint)) {
-      console.log('🔄 [DEBUG] Duplicate request detected, skipping:', requestFingerprint);
       return;
     }
 
@@ -1983,22 +1928,10 @@ const persistProjectPreferences = useCallback(
         };
       };
 
-      console.log('🖼️ Processing images in runAct:', {
-          imageCount: imagesToUse.length,
-          cli: preferredCli,
-          requestId
-        });
       const processedImages: { name: string; path: string; url?: string; public_url?: string; publicUrl?: string }[] = [];
 
       for (let i = 0; i < imagesToUse.length; i += 1) {
         const image = imagesToUse[i];
-        console.log(`🖼️ Processing image ${i}:`, {
-          id: image.id,
-          filename: image.filename,
-          hasPath: !!image.path,
-          hasPublicUrl: !!image.publicUrl,
-          hasAssetUrl: !!image.assetUrl
-        });
         if (image?.path) {
           const name = image.filename || image.name || `Image ${i + 1}`;
           const candidateUrl = typeof image.assetUrl === 'string' ? image.assetUrl : undefined;
@@ -2010,7 +1943,6 @@ const persistProjectPreferences = useCallback(
             public_url: candidatePublicUrl,
             publicUrl: candidatePublicUrl,
           };
-          console.log(`🖼️ Created processed image ${i}:`, processedImage);
           processedImages.push(processedImage);
           continue;
         }
@@ -2041,19 +1973,6 @@ const persistProjectPreferences = useCallback(
         thinkingMode,
       };
 
-      console.log('📸 Sending request to act API:', {
-        messageLength: finalMessage.length,
-        imageCount: processedImages.length,
-        cli: preferredCli,
-        requestId,
-        images: processedImages.map(img => ({
-          name: img.name,
-          hasPath: !!img.path,
-          hasUrl: !!img.url,
-          hasPublicUrl: !!img.publicUrl
-        }))
-      });
-
       // Optimistically add user message to UI BEFORE API call for instant feedback
       tempUserMessageId = requestId + '-user-temp';
       if (messageHandlersRef.current) {
@@ -2082,11 +2001,6 @@ const persistProjectPreferences = useCallback(
                 }
               : undefined,
         };
-        console.log('🔄 [Optimistic] Adding optimistic user message via stable handler:', {
-          tempId: tempUserMessageId,
-          requestId,
-          content: finalMessage.substring(0, 50) + '...'
-        });
 
         // Use stable handlers instead of direct messageHandlersRef to prevent reassignment issues
         if (stableMessageHandlers.current) {
@@ -2117,7 +2031,6 @@ const persistProjectPreferences = useCallback(
           console.error('API Error:', errorText);
 
           if (tempUserMessageId) {
-            console.log('🔄 [Optimistic] Removing optimistic user message due to API error via stable handler:', tempUserMessageId);
             if (stableMessageHandlers.current) {
               stableMessageHandlers.current.remove(tempUserMessageId);
             } else if (messageHandlersRef.current) {
@@ -2132,7 +2045,6 @@ const persistProjectPreferences = useCallback(
         clearTimeout(timeoutId);
         if (fetchError.name === 'AbortError') {
           if (tempUserMessageId) {
-            console.log('🔄 [Optimistic] Removing optimistic user message due to timeout via stable handler:', tempUserMessageId);
             if (stableMessageHandlers.current) {
               stableMessageHandlers.current.remove(tempUserMessageId);
             } else if (messageHandlersRef.current) {
@@ -2147,14 +2059,6 @@ const persistProjectPreferences = useCallback(
       }
 
       const result = await r.json();
-
-      console.log('📸 Act API response received:', {
-        success: result.success,
-        userMessageId: result.userMessageId,
-        conversationId: result.conversationId,
-        requestId: result.requestId,
-        hasAttachments: processedImages.length > 0
-      });
 
       const returnedConversationId =
         typeof result?.conversationId === 'string'
@@ -2179,7 +2083,7 @@ const persistProjectPreferences = useCallback(
           ? result.user_message_id
           : '';
 
-      createRequest(resolvedRequestId, userMessageId, finalMessage, mode);
+      createRequest(resolvedRequestId, userMessageId, finalMessage);
       setSelectedElement(null);
       setPrompt('');
       // Clean up old format images if any
@@ -2194,7 +2098,6 @@ const persistProjectPreferences = useCallback(
       console.error('Act execution error:', error);
 
       if (tempUserMessageId) {
-        console.log('🔄 [Optimistic] Removing optimistic user message due to execution error via stable handler:', tempUserMessageId);
         if (stableMessageHandlers.current) {
           stableMessageHandlers.current.remove(tempUserMessageId);
         } else if (messageHandlersRef.current) {
@@ -2714,14 +2617,20 @@ const persistProjectPreferences = useCallback(
     };
   }, [fileSearchQuery, projectId]);
 
-  // NEW: Auto control preview server and refresh tree/preview when an AI turn completes
+  // Start the preview on load and after each AI turn, so a failed start or a manual stop does not restart in a loop
   const previousActiveState = useRef(false);
-  
+  const hasRunPreviewEffectRef = useRef(false);
+
   useEffect(() => {
+    const isFirstRun = !hasRunPreviewEffectRef.current;
+    hasRunPreviewEffectRef.current = true;
     if (!hasActiveRequests) {
+      const turnJustFinished = previousActiveState.current;
       if (!previewUrl && !isStartingPreview) {
-        start();
-      } else if (previousActiveState.current) {
+        if (isFirstRun || turnJustFinished) {
+          start();
+        }
+      } else if (turnJustFinished) {
         // AI just finished a turn: invalidate clean tab cache and refresh tree, open file, preview, and history
         Array.from(tabDraftsRef.current.entries()).forEach(([tabPath, draft]) => {
           if (draft.saved === draft.edited) {
@@ -2831,8 +2740,9 @@ const persistProjectPreferences = useCallback(
     }
   }, [globalSettings, usingGlobalDefaults, updatePreferredCli, updateSelectedModel]);
 
-
-  // Show loading UI if project is initializing
+  if (projectMissing) {
+    notFound();
+  }
 
   return (
     <>
@@ -2913,7 +2823,9 @@ const persistProjectPreferences = useCallback(
               className="min-w-0 truncate text-sm font-semibold text-gray-900"
               title={projectDescription || projectName}
             >
-              {projectName || 'Loading...'}
+              {projectName || (
+                <span aria-hidden="true" className="block h-3.5 w-32 animate-delayed-fade-in rounded bg-gray-200" />
+              )}
             </h1>
           </div>
 
@@ -3265,7 +3177,7 @@ const persistProjectPreferences = useCallback(
                   <Rocket size={14} />
                   Publish
                   {deploymentStatus === 'deploying' && (
-                    <span className="ml-0.5 inline-block h-2 w-2 animate-pulse rounded-full bg-amber-400" />
+                    <Loader2 size={13} className="ml-0.5 animate-spin text-white/70" aria-label="Deploying" />
                   )}
                   {deploymentStatus === 'ready' && (
                     <span className="ml-0.5 inline-block h-2 w-2 rounded-full bg-emerald-400" />
@@ -3285,18 +3197,15 @@ const persistProjectPreferences = useCallback(
                 <ChatLog
                   projectId={projectId}
                   onAddUserMessage={(handlers) => {
-                    console.log('🔄 [HandlerSetup] ChatLog provided new handlers, updating references');
                     messageHandlersRef.current = handlers;
 
                     // Also update stable handlers if they exist
                     if (stableMessageHandlers.current) {
-                      console.log('🔄 [HandlerSetup] Updating stable handlers reference');
                       // Note: stableMessageHandlers.current already has its own add/remove logic
                       // We don't replace it completely, just keep the reference to handlers
                     }
                   }}
                   onSessionStatusChange={(isRunningValue) => {
-                  console.log('🔍 [DEBUG] Session status change:', isRunningValue);
                   setIsRunning(isRunningValue);
                   // Track agent task completion and auto-start preview
                   if (!isRunningValue && hasInitialPrompt && !agentWorkComplete && !previewUrl) {
@@ -3339,9 +3248,6 @@ const persistProjectPreferences = useCallback(
                 onStop={handleStopGeneration}
                 disabled={isRunning || hasActiveRequests}
                 isRunning={isRunning || hasActiveRequests}
-                placeholder={mode === 'act' ? "Ask Claudable..." : "Chat with Claudable..."}
-                mode={mode}
-                onModeChange={setMode}
                 projectId={projectId}
                 preferredCli={preferredCli}
                 selectedModel={selectedModel}
@@ -3526,64 +3432,72 @@ const persistProjectPreferences = useCallback(
                     )}
                   </div>
                 ) : (
-                  <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-white">
-                    <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: PREVIEW_GLOW }} />
-
-                    <div className="relative z-10 px-6 text-center">
-                      {isStartingPreview ? (
-                        <MotionDiv
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                        >
-                          <div className="relative mx-auto mb-6 h-20 w-20">
-                            <div className="h-full w-full opacity-90" style={BRAND_SYMBOL_STYLE} />
-                            <div className="absolute inset-0 flex items-center justify-center">
-                              <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-brand-500 border-t-transparent" />
-                            </div>
-                          </div>
-                          <h3 className="text-base font-semibold text-gray-900">
-                            Starting Preview Server
-                          </h3>
-                          <p className="mt-1 text-sm text-gray-500">{previewInitializationMessage}</p>
-                        </MotionDiv>
-                      ) : hasActiveRequests ? (
-                        <MotionDiv
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                        >
-                          <MotionDiv
-                            animate={{ rotate: 360 }}
-                            transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
-                            className="mx-auto mb-6 h-20 w-20"
-                          >
-                            <div className="h-full w-full opacity-90" style={BRAND_SYMBOL_STYLE} />
-                          </MotionDiv>
-                          <h3 className="text-shimmer text-lg font-semibold">Building...</h3>
-                        </MotionDiv>
-                      ) : (
-                        <MotionDiv
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                        >
-                          <div className="mx-auto mb-6 h-20 w-20 opacity-90" style={BRAND_SYMBOL_STYLE} />
-                          <h3 className="text-base font-semibold text-gray-900">
-                            Preview Not Running
-                          </h3>
-                          <p className="mt-1 text-sm text-gray-500">
-                            Start your development server to see live changes
-                          </p>
+                  <div className="flex h-full w-full items-center justify-center bg-white px-6">
+                    {isStartingPreview ? (
+                      <div className="animate-delayed-fade-in text-center">
+                        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-gray-400">
+                          <Loader2 size={20} className="animate-spin" />
+                        </span>
+                        <h3 className="text-sm font-medium text-gray-900">Starting preview</h3>
+                      </div>
+                    ) : hasActiveRequests ? (
+                      <div className="text-center">
+                        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-gray-400">
+                          <Monitor size={20} />
+                        </span>
+                        <h3 className="text-sm font-medium text-gray-900">The preview starts when the agent finishes</h3>
+                      </div>
+                    ) : previewStartFailed ? (
+                      <div className="w-full max-w-lg text-center">
+                        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-red-500">
+                          <AlertCircle size={20} />
+                        </span>
+                        <h3 className="text-sm font-medium text-gray-900">Preview failed to start</h3>
+                        {previewError && (
+                          <p className="mt-1 break-words text-sm text-gray-500">{previewError.split('\n')[0]}</p>
+                        )}
+                        {previewLogs.length > 0 && (
+                          <pre className="mt-4 max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-gray-50 p-3 text-left font-mono text-[11px] leading-relaxed text-gray-600">
+                            {previewLogs.slice(-20).join('\n')}
+                          </pre>
+                        )}
+                        <div className="mt-5 flex items-center justify-center gap-2">
                           <button
                             type="button"
                             onClick={start}
-                            disabled={isRunning}
-                            className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3.5 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
                           >
-                            <Play className="h-3.5 w-3.5 fill-current" />
-                            Start preview
+                            <RotateCw size={14} />
+                            Retry
                           </button>
-                        </MotionDiv>
-                      )}
-                    </div>
+                          <button
+                            type="button"
+                            onClick={handleFixPreviewErrorWithAI}
+                            disabled={isRunning || !previewError}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Wrench size={14} />
+                            Fix with AI
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-center">
+                        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-gray-400">
+                          <Monitor size={20} />
+                        </span>
+                        <h3 className="text-sm font-medium text-gray-900">Preview is not running</h3>
+                        <button
+                          type="button"
+                          onClick={start}
+                          disabled={isRunning}
+                          className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                          Start preview
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
                   </MotionDiv>
@@ -3815,15 +3729,11 @@ const persistProjectPreferences = useCallback(
                       </div>
                     </>
                   ) : (
-                    /* Welcome Screen */
                     <div className="flex-1 flex items-center justify-center bg-white ">
                       <div className="text-center">
                         <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-gray-400"><Code2 size={22} /></span>
-                        <h3 className="text-lg font-medium text-gray-700 mb-2">
-                          Welcome to Code Editor
-                        </h3>
-                        <p className="text-sm text-gray-500 ">
-                          Select a file from the explorer or press ⌘P to search
+                        <p className="text-sm text-gray-500">
+                          Select a file or press ⌘P to search
                         </p>
                       </div>
                     </div>
@@ -3839,8 +3749,8 @@ const persistProjectPreferences = useCallback(
                             <span className="text-gray-500">Running tsc --noEmit…</span>
                           ) : typeCheckResult ? (
                             typeCheckResult.ok ? (
-                              <span className="text-emerald-700 font-medium">
-                                ✓ 0 errors ({typeCheckResult.durationMs}ms)
+                              <span className="text-gray-500">
+                                0 errors ({typeCheckResult.durationMs}ms)
                               </span>
                             ) : (
                               <span className="text-red-600 font-medium">
@@ -3885,9 +3795,7 @@ const persistProjectPreferences = useCallback(
                         ) : !typeCheckResult ? (
                           <div className="p-3 text-xs text-gray-500">Click Type Check to scan the project.</div>
                         ) : typeCheckResult.ok ? (
-                          <div className="p-3 text-xs text-emerald-700">
-                            All TypeScript files passed type checking cleanly.
-                          </div>
+                          <div className="p-3 text-xs text-gray-500">No type errors.</div>
                         ) : typeCheckResult.errors.length > 0 ? (
                           typeCheckResult.errors.map((err, idx) => (
                             <button
@@ -3930,7 +3838,7 @@ const persistProjectPreferences = useCallback(
       {showPublishPanel && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-gray-900/30 backdrop-blur-[2px]" onClick={() => setShowPublishPanel(false)} />
-          <div className="relative w-full max-w-lg bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="relative w-full max-w-lg bg-white border border-gray-200 rounded-2xl shadow-xl overflow-hidden">
               <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gray-50/60 ">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white bg-gray-900">
@@ -3981,23 +3889,25 @@ const persistProjectPreferences = useCallback(
               )}
 
               {!githubConnected || !vercelConnected ? (
-                <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 ">
-                  <p className="text-sm font-medium text-gray-900 mb-2">Connect the following services:</p>
-                  <div className="space-y-1 text-amber-700 text-sm">
-                    {!githubConnected && (<div className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-amber-500"/>GitHub repository not connected</div>)}
-                    {!vercelConnected && (<div className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-amber-500"/>Vercel project not connected</div>)}
+                <div className="space-y-4">
+                  <div className="space-y-1.5 text-sm text-gray-600">
+                    {!githubConnected && (
+                      <div className="flex items-center gap-2"><AlertCircle size={14} className="text-gray-400" />GitHub repository not connected</div>
+                    )}
+                    {!vercelConnected && (
+                      <div className="flex items-center gap-2"><AlertCircle size={14} className="text-gray-400" />Vercel project not connected</div>
+                    )}
                   </div>
                   <button
-                    className="mt-3 w-full px-4 py-2 rounded-xl border border-gray-200 text-gray-800 hover:bg-gray-50 "
+                    className="w-full rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-gray-700"
                     onClick={() => { setShowPublishPanel(false); setShowGlobalSettings(true); }}
                   >
-                    Open Settings → Services
+                    Connect services
                   </button>
                 </div>
-              ) : null}
-
+              ) : (
               <button
-                disabled={publishLoading || deploymentStatus === 'deploying' || !githubConnected || !vercelConnected}
+                disabled={publishLoading || deploymentStatus === 'deploying'}
                 onClick={async () => {
                   try {
                     setPublishLoading(true);
@@ -4007,11 +3917,11 @@ const persistProjectPreferences = useCallback(
                       const pushRes = await fetch(`${API_BASE}/api/projects/${projectId}/github/push`, { method: 'POST' });
                       if (!pushRes.ok) {
                         const err = await pushRes.text();
-                        console.error('🚀 GitHub push failed:', err);
+                        console.error('GitHub push failed:', err);
                         throw new Error(err);
                       }
                     } catch (e) {
-                      console.error('🚀 GitHub push step failed', e);
+                      console.error('GitHub push step failed', e);
                       throw e;
                     }
                     // Small grace period to let GitHub update default branch
@@ -4034,12 +3944,12 @@ const persistProjectPreferences = useCallback(
                       }
                     } else {
                       const errorText = await vercelRes.text();
-                      console.error('🚀 Vercel deploy failed:', vercelRes.status, errorText);
+                      console.error('Vercel deploy failed:', vercelRes.status, errorText);
                       setDeploymentStatus('idle');
                       setPublishLoading(false);
                     }
                   } catch (e) {
-                    console.error('🚀 Publish failed:', e);
+                    console.error('Publish failed:', e);
                     alert('Publish failed. Check Settings and tokens.');
                     setDeploymentStatus('idle');
                     setPublishLoading(false);
@@ -4048,14 +3958,11 @@ const persistProjectPreferences = useCallback(
                     loadDeployStatus();
                   }
                 }}
-                className={`w-full px-4 py-3 rounded-xl font-medium text-white transition ${
-                  publishLoading || deploymentStatus === 'deploying' || !githubConnected || !vercelConnected
-                    ? 'bg-gray-300 cursor-not-allowed'
-                    : 'bg-gray-900 hover:bg-gray-700'
-                }`}
+                className="w-full rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {publishLoading ? 'Publishing…' : deploymentStatus === 'deploying' ? 'Deploying…' : (!githubConnected || !vercelConnected) ? 'Connect Services First' : (deploymentStatus === 'ready' && publishedUrl ? 'Update' : 'Publish')}
+                {publishLoading ? 'Publishing…' : deploymentStatus === 'deploying' ? 'Deploying…' : (deploymentStatus === 'ready' && publishedUrl ? 'Update' : 'Publish')}
               </button>
+              )}
             </div>
           </div>
         </div>

@@ -2,7 +2,7 @@
  * PreviewManager - Handles per-project development servers (live preview)
  */
 
-import { spawn, type ChildProcess } from 'child_process';
+import { execFileSync, spawn, type ChildProcess } from 'child_process';
 import { createHash } from 'crypto';
 import path from 'path';
 import fs from 'fs/promises';
@@ -576,6 +576,7 @@ async function ensureProjectRootStructure(
 async function waitForPreviewReady(
   url: string,
   log: (chunk: Buffer | string) => void,
+  hasExited: () => boolean,
   timeoutMs = 30_000,
   intervalMs = 200
 ) {
@@ -583,6 +584,10 @@ async function waitForPreviewReady(
   let attempts = 0;
 
   while (Date.now() - start < timeoutMs) {
+    // A dev server that already crashed will never answer, so report the failure right away
+    if (hasExited()) {
+      return false;
+    }
     attempts += 1;
     try {
       const response = await fetch(url, { method: 'HEAD' });
@@ -672,6 +677,42 @@ async function ensureDependencies(
   }
 
   await runInstallWithPreferredManager(projectPath, env, logger);
+}
+
+/**
+ * Stops a preview and every process it started.
+ * npm runs scripts/run-dev.js, which runs next dev without passing signals on,
+ * so signalling npm alone leaves next dev running on its port.
+ */
+export function stopProcessTree(child: ChildProcess): void {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    return;
+  }
+
+  const childPidsByParent = new Map<number, number[]>();
+  const processTable = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' });
+  for (const row of processTable.trim().split('\n')) {
+    const [pid, parentPid] = row.trim().split(/\s+/).map(Number);
+    const siblings = childPidsByParent.get(parentPid) ?? [];
+    siblings.push(pid);
+    childPidsByParent.set(parentPid, siblings);
+  }
+
+  const tree = [child.pid];
+  for (let index = 0; index < tree.length; index += 1) {
+    tree.push(...(childPidsByParent.get(tree[index]) ?? []));
+  }
+  for (const pid of tree) {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      // The process exited after the process table was read
+    }
+  }
 }
 
 export interface PreviewInfo {
@@ -1118,7 +1159,11 @@ class PreviewManager {
       log(Buffer.from(`Preview process failed: ${error.message}`));
     });
 
-    await waitForPreviewReady(previewProcess.url, log).catch(() => {
+    await waitForPreviewReady(
+      previewProcess.url,
+      log,
+      () => previewProcess.status === 'error' || previewProcess.status === 'stopped'
+    ).catch(() => {
       // wait function already logged; ignore errors
     });
 
@@ -1162,7 +1207,9 @@ class PreviewManager {
         clearTimeout(processInfo.errorFlushTimer);
         processInfo.errorFlushTimer = null;
       }
-      processInfo.process?.kill('SIGTERM');
+      if (processInfo.process) {
+        stopProcessTree(processInfo.process);
+      }
     } catch (error) {
       console.error('[PreviewManager] Failed to stop preview process:', error);
     }

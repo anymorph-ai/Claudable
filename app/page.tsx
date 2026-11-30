@@ -60,31 +60,31 @@ const HERO_GLOW = [
 const EXAMPLE_PROMPTS = [
   {
     text: 'Landing Page',
-    prompt: 'Design a modern, elegant, and visually stunning landing page for claudable with a clean, minimalistic aesthetic and a strong focus on user experience and conversion. Use a harmonious color palette, smooth gradients, soft shadows, and subtle animations to create a premium feel. Include a bold hero section with a clear headline and CTA, feature highlights with simple icons, social proof like testimonials or logos, and a final call-to-action at the bottom. Use large, impactful typography, balanced white space, and a responsive grid-based layout for a polished, pixel-perfect design optimized for both desktop and mobile.'
+    prompt: 'Build a landing page for Claudable, an open-source app builder that turns a prompt into a Next.js app with Claude Code, Codex, Gemini CLI or OpenCode. Include a hero with one headline and a Get started button, a three-step how it works section, a row of the supported agents, and a footer with GitHub and docs links. It should work on mobile.'
   },
   {
     text: 'Gaming Platform',
-    prompt: 'Design a modern, clean, and visually engaging game platform UI for Lunaris Play, focusing on simplicity, usability, and an immersive user experience. Use a minimalistic yet dynamic aesthetic with smooth gradients, soft shadows, and subtle animations to create a premium, gamer-friendly vibe. Include a hero section highlighting trending and featured games, a game catalog grid with attractive thumbnails, quick-access filter and search options, and a user dashboard for profile, achievements, and recent activity. Typography should be bold yet clean, the layout responsive and intuitive, and the overall design polished, pixel-perfect, and optimized for both desktop and mobile.'
+    prompt: 'Build a game library site called Lunaris Play. Show featured games at the top, a searchable grid of game cards with genre filters, a game detail page with screenshots and a Play button, and a profile page with recently played games and achievements. Use mock data.'
   },
   {
     text: 'Onboarding Portal',
-    prompt: 'Design a modern, intuitive, and visually appealing onboarding portal for new users, focusing on simplicity, clarity, and a smooth step-by-step experience. Use a clean layout with soft gradients, subtle shadows, and minimalistic icons to guide users through the process. Include a welcome hero section, an interactive progress tracker, and easy-to-follow forms. Typography should be bold yet friendly, and the overall design must feel welcoming, polished, and optimized for both desktop and mobile.'
+    prompt: 'Build an onboarding flow for new employees with four steps: Welcome, Profile, Team and Tools. Show a step indicator, validate each form before moving on, save progress in localStorage, and end with a checklist of what was completed.'
   },
   {
     text: 'Networking App',
-    prompt: 'Design a sleek, modern, and user-friendly networking app interface for professionals to connect, chat, and collaborate. Use a vibrant yet minimal aesthetic with smooth animations, clean typography, and an elegant color palette to create an engaging social experience. Include a profile showcase, smart connection recommendations, real-time messaging, and a personalized activity feed. The layout should be intuitive, responsive, and optimized for seamless interaction across devices.'
+    prompt: 'Build a professional networking app with a profile page for experience and skills, a people you may know list with Connect buttons, a messages page with a conversation list and chat thread, and an activity feed of posts. Use mock data.'
   },
   {
     text: 'Room Visualizer',
-    prompt: 'Design a modern, immersive, and highly interactive room visualizer platform where users can preview furniture and decor in a 3D virtual environment. Use a clean, minimal design with elegant gradients, realistic visuals, and smooth transitions for a premium feel. Include a drag-and-drop furniture catalog, real-time 3D previews, color and style customization tools, and an intuitive save-and-share feature. Ensure the interface feels intuitive, responsive, and optimized for desktop and mobile experiences.'
+    prompt: 'Build a room visualizer where users place furniture from a catalog into a 3D room with three.js. Items can be moved, rotated and recolored, the catalog can be filtered by category, and the layout is saved in localStorage.'
   }
 ];
 
 export default function HomePage() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [showGlobalSettings, setShowGlobalSettings] = useState(false);
-  const [globalSettingsTab, setGlobalSettingsTab] = useState<'general' | 'ai-assistant'>('ai-assistant');
   const [editingProject, setEditingProject] = useState<ProjectSummary | null>(null);
   const [deleteModal, setDeleteModal] = useState<{ isOpen: boolean; project: ProjectSummary | null }>({ isOpen: false, project: null });
   const [isDeleting, setIsDeleting] = useState(false);
@@ -371,6 +371,8 @@ export default function HomePage() {
     } catch (error) {
       console.warn('Failed to load projects:', error);
       setProjects([]);
+    } finally {
+      setProjectsLoaded(true);
     }
   }, [normalizeProjectPayload]);
   
@@ -653,10 +655,10 @@ export default function HomePage() {
           if (actResponse.ok) {
             // Successfully kicked off ACT with image payloads
           } else {
-            console.error('❌ ACT failed:', await actResponse.text());
+            console.error('ACT failed:', await actResponse.text());
           }
         } catch (actError) {
-          console.error('❌ ACT API error:', actError);
+          console.error('ACT API error:', actError);
         }
       }
       
@@ -790,7 +792,16 @@ export default function HomePage() {
             </div>
 
             <nav className="custom-scrollbar flex-1 overflow-y-auto px-2 pb-2">
-              {projects.length === 0 ? (
+              {!projectsLoaded ? (
+                <div aria-hidden="true" className="animate-delayed-fade-in space-y-1 px-2 pt-1">
+                  {[0, 1, 2].map((row) => (
+                    <div key={row} className="flex items-center gap-2.5 py-2">
+                      <div className="h-8 w-8 rounded-lg bg-gray-200/70" />
+                      <div className="h-3 flex-1 rounded bg-gray-200/70" />
+                    </div>
+                  ))}
+                </div>
+              ) : projects.length === 0 ? (
                 <p className="px-2 py-8 text-center text-sm text-gray-500">No projects yet</p>
               ) : (
                 <ul className="space-y-0.5">
@@ -854,13 +865,8 @@ export default function HomePage() {
                       <li key={project.id} className="group relative">
                         <button
                           type="button"
-                          onClick={() => {
-                            // Pass current model selection when navigating from sidebar
-                            const params = new URLSearchParams();
-                            if (selectedAssistant) params.set('cli', selectedAssistant);
-                            if (selectedModel) params.set('model', selectedModel);
-                            router.push(`/${project.id}/chat${params.toString() ? '?' + params.toString() : ''}`);
-                          }}
+                          // Open the project with its own agent and model, the composer selection only applies to new projects
+                          onClick={() => router.push(`/${project.id}/chat`)}
                           title={`${project.name}\n${formatCliInfo(projectCli, project.selectedModel ?? undefined)}`}
                           className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-gray-200/60"
                         >
