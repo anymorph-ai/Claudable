@@ -1,7 +1,6 @@
 "use client";
 import { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
-import { AnimatePresence } from 'framer-motion';
 import { MotionDiv } from '@/lib/motion';
 import ServiceConnectionModal from '@/components/modals/ServiceConnectionModal';
 import { AlertCircle, CheckCircle2, Copy, X } from 'lucide-react';
@@ -342,7 +341,7 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'ai-agent
   if (!isOpen) return null;
 
   return (
-    <AnimatePresence>
+    <>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div 
           className="absolute inset-0 bg-gray-900/30 backdrop-blur-[2px]"
@@ -353,7 +352,6 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'ai-agent
           className="relative bg-white rounded-2xl shadow-xl w-full max-w-5xl h-[700px] border border-gray-200 flex flex-col"
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 20 }}
           transition={{ duration: 0.2 }}
         >
           {/* Header */}
@@ -783,6 +781,6 @@ export default function GlobalSettings({ isOpen, onClose, initialTab = 'ai-agent
           </div>
         </div>
       )}
-    </AnimatePresence>
+    </>
   );
 }
