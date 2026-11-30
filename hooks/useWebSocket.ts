@@ -6,8 +6,6 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { WEBSOCKET_CONFIG } from '@/lib/config/constants';
 import type { ChatMessage, RealtimeEvent, RealtimeStatus } from '@/types';
 
-const warmedUpProjects = new Set<string>();
-
 interface WebSocketOptions {
   projectId: string;
   onMessage?: (message: ChatMessage) => void;
@@ -29,6 +27,8 @@ export function useWebSocket({
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const heartbeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const connectionAttemptsRef = useRef(0);
+  // Id of the latest connect() call. A warm-up that finishes after a newer call or disconnect() is dropped.
+  const latestAttemptRef = useRef(0);
   const shouldReconnectRef = useRef(true);
   const manualCloseRef = useRef(false);
   const [isConnected, setIsConnected] = useState(false);
@@ -112,7 +112,7 @@ export function useWebSocket({
 
     const resolveHttpWarmupUrl = () => {
       const rawBase = process.env.NEXT_PUBLIC_WS_BASE?.trim() ?? '';
-      const endpoint = `/api/ws/${projectId}`;
+      const endpoint = '/api/ws';
       if (rawBase.length > 0) {
         // Convert ws/wss to http/https for the warm-up fetch
         const normalizedBase = rawBase
@@ -267,16 +267,20 @@ export function useWebSocket({
       wsRef.current = ws;
     };
 
-    // Warm up the API route once per project so server-side WS upgrade handler is attached
+    // Call the API route before every attempt so the server-side upgrade handler is attached,
+    // including after a server restart. No route matches the socket path, so without the
+    // handler nothing answers the upgrade request.
+    const attempt = latestAttemptRef.current + 1;
+    latestAttemptRef.current = attempt;
     (async () => {
-      if (!warmedUpProjects.has(projectId)) {
-        try {
-          const warmupUrl = resolveHttpWarmupUrl();
-          await fetch(warmupUrl, { method: 'GET', headers: { 'x-ws-warmup': '1' } });
-          warmedUpProjects.add(projectId);
-        } catch {
-          // Warm-up is best-effort; proceed regardless
-        }
+      try {
+        const warmupUrl = resolveHttpWarmupUrl();
+        await fetch(warmupUrl, { method: 'GET', headers: { 'x-ws-warmup': '1' } });
+      } catch {
+        // Warm-up is best-effort; proceed regardless
+      }
+      if (latestAttemptRef.current !== attempt) {
+        return;
       }
       try {
         openWebSocket();
@@ -291,6 +295,7 @@ export function useWebSocket({
   const disconnect = useCallback(() => {
     shouldReconnectRef.current = false;
     manualCloseRef.current = true;
+    latestAttemptRef.current += 1;
     clearHeartbeat();
     setIsConnecting(false);
     

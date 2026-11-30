@@ -1638,8 +1638,9 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
   });
 
   useEffect(() => {
+    // onConnect turns SSE off when the socket opens. This effect runs after render, when the
+    // socket may already have closed, so turning SSE off here would undo onDisconnect.
     if (isConnected) {
-      setEnableSseFallback(false);
       hasLoggedSseFallbackRef.current = false;
       onSseFallbackActive?.(false);
       if (sseFallbackTimerRef.current) {
@@ -1853,7 +1854,8 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
     return toolPatterns.some(pattern => pattern.test(content));
   }, []);
 
-  useEffect(scrollToBottom, [messages]);
+  // Also scroll when the Thinking row appears or goes away below the last message
+  useEffect(scrollToBottom, [messages, isWaitingForResponse]);
 
   useEffect(() => {
     setExpandedToolMessages((prev) => {

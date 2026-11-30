@@ -507,7 +507,24 @@ async function executeCodex(
     await markUserRequestAsRunning(requestId);
   }
 
-  const absoluteProjectPath = await ensureProjectPath(projectId, projectPath);
+  let absoluteProjectPath: string;
+  try {
+    absoluteProjectPath = await ensureProjectPath(projectId, projectPath);
+  } catch (error) {
+    // End the run so the chat leaves the waiting state and shows the reason
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[CodexService] Failed to start:', message);
+    if (requestId) {
+      await markUserRequestAsFailed(requestId, message);
+    }
+    publishStatus(projectId, 'completed', requestId, 'Codex execution failed to start');
+    await persistMessage(
+      projectId,
+      { role: 'system', messageType: 'error', content: `Codex failed: ${message}` },
+      requestId,
+    );
+    return;
+  }
   const repoPath = await (async () => {
     const candidate = path.join(absoluteProjectPath, 'repo');
     try {
